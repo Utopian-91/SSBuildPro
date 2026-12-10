@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Steel Building Configurator</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <canvas id="viewport"></canvas>
+  <p id="boot-error" hidden></p>
+
+  <header class="brand-bar">
+    <div>
+      <div class="brand-logo">Steel Building Configurator</div>
+      <div class="brand-sub">Frame, sheeting, and shop cut list · 0.1.0</div>
+    </div>
+    <div id="pitch-badge" class="badge-unverified" hidden>4:12 specs unverified</div>
+  </header>
+
+  <nav class="cam-bar" aria-label="Camera">
+    <button class="cam-btn active" type="button" data-cam="iso">3/4 Exterior</button>
+    <button class="cam-btn" type="button" data-cam="xray">X-Ray Frame</button>
+    <button class="cam-btn" type="button" data-cam="gable">Front Gable</button>
+    <button class="cam-btn" type="button" data-cam="eave">Eave &amp; Truss</button>
+    <button class="cam-btn" type="button" data-cam="top">Top</button>
+  </nav>
+
+  <section class="takeoff-hud" aria-label="Material takeoff">
+    <div class="takeoff-title">
+      <span>Live takeoff</span>
+      <span id="hud-footprint">24' × 65'</span>
+    </div>
+    <div class="takeoff-grid">
+      <div class="metric">
+        <div class="metric-label">Roof area</div>
+        <div class="metric-value" id="hud-roof">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Net wall area</div>
+        <div class="metric-value" id="hud-wall">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Frame bays</div>
+        <div class="metric-value" id="hud-bays">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Frame peak</div>
+        <div class="metric-value" id="hud-peak">—</div>
+      </div>
+    </div>
+    <button class="cta-btn" type="button" id="open-cutlist">View &amp; export cut list</button>
+  </section>
+
+  <aside class="sidebar">
+    <div class="sidebar-scroll">
+      <div class="section-title">Building</div>
+
+      <div class="control-row">
+        <div class="control-header"><span>Width (frame span)</span><span class="control-val" id="val-width">24'</span></div>
+        <input type="range" id="ctrl-width" min="20" max="60" step="2" value="24" />
+      </div>
+      <div class="control-row">
+        <div class="control-header"><span>Length</span><span class="control-val" id="val-length">65'</span></div>
+        <input type="range" id="ctrl-length" min="12" max="120" step="1" value="65" />
+      </div>
+      <div class="control-row">
+        <div class="control-header"><span>Eave height</span><span class="control-val" id="val-height">18'-6"</span></div>
+        <input type="range" id="ctrl-height" min="10" max="24" step="0.5" value="18.5" />
+      </div>
+      <div class="control-row">
+        <div class="control-header"><span>Roof overhang</span><span class="control-val" id="val-overhang">1.0'</span></div>
+        <input type="range" id="ctrl-overhang" min="0" max="2" step="0.5" value="1" />
+      </div>
+
+      <div class="section-title">
+        <span>Roof pitch</span>
+        <span id="pitch-badge-side" class="badge-unverified" hidden>4:12 specs unverified</span>
+      </div>
+      <div class="seg-group" id="pitch-group">
+        <button class="seg-btn active" type="button" data-pitch="2:12">2:12<small>From the frame drawing</small></button>
+        <button class="seg-btn" type="button" data-pitch="4:12">4:12<small>Sizes not confirmed</small></button>
+      </div>
+      <p class="readout" id="pitch-readout"></p>
+
+      <div class="section-title">Panel profile</div>
+      <div class="seg-group" id="profile-group">
+        <button class="seg-btn active" type="button" data-profile="rib">38-inch ribbed<small>36-inch coverage</small></button>
+        <button class="seg-btn" type="button" data-profile="snap">16-inch snap-lock<small>Concealed seam</small></button>
+      </div>
+
+      <div class="section-title">Panel color</div>
+      <div class="swatch-tabs">
+        <button class="swatch-tab active" type="button" data-target="roof">Roof</button>
+        <button class="swatch-tab" type="button" data-target="wall">Walls</button>
+        <button class="swatch-tab" type="button" data-target="trim">Trim</button>
+      </div>
+      <div class="swatch-grid" id="swatch-grid"></div>
+      <div class="color-name-bar">
+        <span id="active-color-target">Roof color</span>
+        <strong id="active-color-name">Ivy Green</strong>
+      </div>
+
+      <div class="section-title">View</div>
+      <label class="toggle-row">
+        <span>X-ray cutaway (show framing)</span>
+        <input type="checkbox" id="ctrl-xray" />
+      </label>
+      <label class="toggle-row">
+        <span>Open overhead doors</span>
+        <input type="checkbox" id="ctrl-doors" />
+      </label>
+      <label class="toggle-row">
+        <span>Roof skylight panels</span>
+        <input type="checkbox" id="ctrl-skylights" checked />
+      </label>
+    </div>
+  </aside>
+
+  <div class="modal-backdrop" id="cutlist-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cutlist-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="cutlist-title">Shop cut list</h2>
+          <p id="modal-summary"></p>
+        </div>
+        <button class="close-btn" type="button" id="close-cutlist" aria-label="Close">×</button>
+      </div>
+      <div class="modal-toolbar">
+        <div class="filter-pills">
+          <button class="pill active" type="button" data-filter="all">All</button>
+          <button class="pill" type="button" data-filter="steel">Steel</button>
+          <button class="pill" type="button" data-filter="roof">Roof</button>
+          <button class="pill" type="button" data-filter="wall">Walls</button>
+        </div>
+        <div class="export-actions">
+          <button class="btn-secondary" type="button" id="copy-cutlist">Copy text</button>
+          <button class="btn-secondary" type="button" id="export-csv">Download CSV</button>
+        </div>
+      </div>
+      <div class="modal-body" id="cutlist-body"></div>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
