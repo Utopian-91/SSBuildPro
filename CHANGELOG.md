@@ -1,9 +1,24 @@
 # Changelog
 
-All notable changes to Steel Building Configurator are documented here.
+All notable changes to SSBuildPro are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## 0.2.0 - 2026-12-10
+
+### Added
+
+- Product name SSBuildPro on the page, the drawings, and the package.
+- Separate Structure List and Sheeting & Trim List, each with its own copy button and CSV download.
+- Panel gauge selector, 29ga (default) or 26ga. The gauge is part of the sheeting and trim labels.
+- Structural fastener count: 2 #12 screws at each end of each purlin, girt, and header.
+- 2D Drawings tab with six orthographic sheets, dimensioned in feet and inches, and a title block. Exports are per-sheet SVG, a multi-page PDF (vendored jsPDF and svg2pdf), and DXF (LINE, ARC, TEXT on layers FRAME, GIRTS, PURLINS, DIMS, TEXT).
+
+### Changed
+
+- Confirmed in `specs.js`: web spacing max 24" along the chord, purlins at 2'-6" on center, the four rows of 4-1/2" horizontal bracing are the wall girts, and the reference heights 17'-0" / 18'-6" / 20'-6".
+- The 12" bent-eave sleeve into the leg and into the chord is marked provisional.
 
 ## 0.1.0 - 2026-12-10
 

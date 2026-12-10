@@ -1,5 +1,5 @@
 /**
- * Steel Building Configurator — structural specs.
+ * SSBuildPro — structural specs.
  *
  * All member sizes the shop list and the 3D frame use live here, keyed by
  * roof pitch. Edit this file to change a size; the viewer and the cut list
@@ -11,8 +11,8 @@
  */
 
 export const APP = {
-  name: "Steel Building Configurator",
-  version: "0.1.0",
+  name: "SSBuildPro",
+  version: "0.2.0",
 };
 
 /** Slider limits and the building the viewer opens on. */
@@ -23,6 +23,7 @@ export const DEFAULTS = {
   pitchId: "2:12",
   overhangFt: 1,
   profileId: "rib",
+  gauge: 29,
   roofColor: "Ivy Green",
   wallColor: "Light Stone",
   trimColor: "Ivy Green",
@@ -63,15 +64,19 @@ const MEMBERS_2_12 = {
    * Rounded eave. Straight pipes stop 1'-6" below the eave line
    * (18'-6" eave minus the 17'-0" column height on the 2:12 frame).
    * Bent tubes sleeve into the column pipes and into the truss chords.
-   * The eave detail calls that bend zone "MAX 2'-0"" vertically.
    *
-   * sleeveEachEndFt is NOT on the drawing. 12" each end is a placeholder
-   * so the bent piece has an insertion into both members it sleeves into.
+   * Heights on the 24 ft frame are confirmed: the straight pipe stops at
+   * 17'-0", the eave line is 18'-6", and the peak is 20'-6". The 1'-6"
+   * difference is dropBelowEaveFt. The bend zone on the detail is MAX 2'-0".
+   *
+   * sleeveEachEndFt is provisional: 12" into the leg and 12" into the chord
+   * until a drawing dimensions the insertion.
    */
   bend: {
     dropBelowEaveFt: 1.5,
     maxVerticalFt: 2,
     sleeveEachEndFt: 1,
+    sleeveProvisional: true,
   },
 
   /**
@@ -81,8 +86,7 @@ const MEMBERS_2_12 = {
    * through the eave bend. Web diagonals are additional pieces of the
    * same pipe, one zig-zag in the frame.
    *
-   * webMaxPanelFt is NOT dimensioned. Diagonals are spaced so the panel
-   * length along the chord is at most 24".
+   * Web spacing is confirmed: at most 24" along the chord.
    */
   truss: {
     depthOutToOutIn: 10,
@@ -93,17 +97,14 @@ const MEMBERS_2_12 = {
   },
 
   /**
-   * Roof purlins. The frame section says "PURLINS @ 2'-6" C/C, 5 EACH SIDE"
-   * on the 24 ft wide, 2:12 frame. Count rule (see takeoff.js):
-   * keep 2'-6" on center and let the eave and ridge margins take the
-   * remainder. That produces 5 per side on the reference slope.
+   * Roof purlins. Confirmed spacing is 2'-6" on center, not 36".
+   * On the 24 ft, 2:12 frame that spacing is 5 purlins per side.
+   * Count rule (see takeoff.js): keep 2'-6" on center and let the eave
+   * and ridge margins take the remainder.
    *
-   * Profile is the 4-1/2" x 16ga channel called out for purlins and girts
-   * on the connection details. Flange width is not dimensioned; the model
-   * draws a 1-1/2" flange so the channel reads on screen.
-   *
-   * An interior frame detail also says "PURLINS @ 36" O.C." That does not
-   * match the 2'-6" / 5-per-side note. This configurator follows 2'-6".
+   * Profile is the 4-1/2" x 16ga channel used for purlins and girts.
+   * Flange width is not on the drawing; the model draws a 1-1/2" flange
+   * so the channel reads on screen.
    */
   purlin: {
     depthIn: 4.5,
@@ -116,9 +117,10 @@ const MEMBERS_2_12 = {
   },
 
   /**
-   * Wall girts, "4-1/2" x 16ga channel @ ±45" C/C" on the side and end
-   * walls. The ± means the spacing is approximate. Rows are even spaces
-   * that do not exceed 45" (see takeoff.js). 18'-6" eave → 4 rows.
+   * Wall girts, 4-1/2" x 16ga channel at about 45" on center on the side
+   * and end walls. The four rows of 4-1/2" horizontal bracing are these
+   * girts, not a separate member. Rows are even spaces that do not exceed
+   * 45" (see takeoff.js). An 18'-6" eave is 4 rows.
    */
   girt: {
     depthIn: 4.5,
@@ -171,6 +173,15 @@ const MEMBERS_2_12 = {
     sideHeightCapFt: 12,
   },
 
+  /**
+   * #12 screws fasten purlins, girts, and headers. The count is 2 screws
+   * at each end of each of those pieces.
+   */
+  fastener: {
+    description: "#12 self-drilling screw",
+    perEnd: 2,
+  },
+
   /** 2" x 3" base angle along the walls, outside the columns. */
   baseAngle: {
     legAIn: 2,
@@ -219,13 +230,13 @@ export const PITCHES = {
 export const PITCH_ORDER = ["2:12", "4:12"];
 
 /**
- * Sheeting. Gauge is the 29ga called out where the sheets fasten to the
- * girts. Coverage widths are the two generic profiles this configurator offers.
- * Trim stock length is the shop convention carried from the original sheet
- * (10'-6" sticks, 6" lap, 10'-0" net). It is not on the frame drawing.
+ * Sheeting. 29ga is the default. 26ga is the other offered gauge.
+ * Coverage widths are the two panel profiles. Trim stock is 10'-6" sticks
+ * with a 6" lap (10'-0" net).
  */
 export const SHEATHING = {
-  gauge: 29,
+  defaultGauge: 29,
+  gauges: [29, 26],
   profiles: {
     rib: {
       id: "rib",
@@ -259,9 +270,12 @@ export const FRAME_SPACING = {
  */
 export const QUANTITY_NOTES = [
   "Bays = ceil(length / 12 ft), frames = bays + 1, spaced evenly along the length. A 65 ft building is 6 bays at 10'-10\".",
-  "Purlins stay at 2'-6\" on center along the slope. The 24 ft, 2:12 slope is about 12'-2\" and takes 5 purlins per side, with the leftover split at the eave and the ridge.",
-  "Girts are even spaces of at most 45\" from the floor to the eave. An 18'-6\" eave is 4 rows at about 44\".",
-  "Bent eave tubes include an assumed 12\" sleeve into the column and 12\" into the chord. That insertion is drawn but not dimensioned.",
-  "Header steel is counted as 4-1/2\" x 16ga channel because the header profile is not dimensioned. The 6\" jamb plate is not a separate line.",
+  "Purlins are confirmed at 2'-6\" on center along the slope. The 24 ft, 2:12 slope takes 5 purlins per side.",
+  "Girts are the 4-1/2\" horizontal bracing, spaced evenly at no more than 45\". An 18'-6\" eave is 4 rows.",
+  "Truss webs are confirmed at 24\" maximum along the chord.",
+  "Reference heights are confirmed: 17'-0\" top of straight pipe, 18'-6\" eave, 20'-6\" peak on the 24 ft, 2:12 frame.",
+  "Bent eave tubes include a provisional 12\" sleeve into the leg and 12\" into the chord.",
+  "Header steel is counted as 4-1/2\" x 16ga channel. The 6\" jamb plate is not a separate line.",
+  "Structural screws are 2 at each end of each purlin, girt, and header.",
   "4:12 uses the 2:12 member sizes and is marked unverified until a drawing is available.",
 ];

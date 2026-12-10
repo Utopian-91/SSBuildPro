@@ -1,15 +1,20 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { PITCHES, SHEATHING } from "../specs.js";
+import { buildSheet, sheetToSvg } from "../drawings.js";
+import { toDxf } from "../dxf.js";
+import { APP, PITCHES, SHEATHING } from "../specs.js";
 import {
   bayCount,
   computeBuilding,
   formatFeet,
   girtLayout,
   purlinLayout,
+  sheetingRows,
   slopeLengthFt,
+  structureRows,
 } from "../takeoff.js";
 
 const root = join(import.meta.dirname, "..");
@@ -158,6 +163,77 @@ test("panel profiles use the generic coverage widths", () => {
   assert.equal(SHEATHING.profiles.snap.coverageIn, 16);
   assert.match(SHEATHING.profiles.rib.name, /38-inch ribbed panel/);
   assert.match(SHEATHING.profiles.snap.name, /16-inch snap-lock concealed seam/);
+});
+
+test("structure and sheeting lists partition every cut-list row", () => {
+  const building = computeBuilding({ widthFt: 24, lengthFt: 65, eaveFt: 18.5, pitchId: "2:12" });
+  const structure = structureRows(building);
+  const sheeting = sheetingRows(building);
+  const seen = new Set();
+  for (const row of [...structure, ...sheeting]) {
+    assert.equal(seen.has(row), false);
+    seen.add(row);
+  }
+  assert.equal(seen.size, building.rows.length);
+  for (const row of building.rows) assert.equal(seen.has(row), true);
+  assert.ok(structure.length > 0);
+  assert.ok(sheeting.length > 0);
+  assert.ok(structure.some((row) => row.name === "Structural fastener"));
+  assert.ok(sheeting.every((row) => row.section === "panel" || row.section === "trim"));
+  assert.ok(structure.every((row) => row.section !== "panel" && row.section !== "trim"));
+});
+
+test("panel gauge changes only sheeting and trim labels", () => {
+  const base = { widthFt: 24, lengthFt: 65, eaveFt: 18.5, pitchId: "2:12" };
+  const light = computeBuilding({ ...base, gauge: 29 });
+  const heavy = computeBuilding({ ...base, gauge: 26 });
+  assert.equal(light.gauge, 29);
+  assert.equal(heavy.gauge, 26);
+  assert.deepEqual(structureRows(light), structureRows(heavy));
+  const lightSpecs = sheetingRows(light).map((row) => row.spec);
+  const heavySpecs = sheetingRows(heavy).map((row) => row.spec);
+  assert.ok(lightSpecs.every((spec) => spec.includes("29ga")));
+  assert.ok(heavySpecs.every((spec) => spec.includes("26ga")));
+  assert.notDeepEqual(lightSpecs, heavySpecs);
+  assert.deepEqual(
+    sheetingRows(light).map((row) => [row.name, row.qty, row.cutFt]),
+    sheetingRows(heavy).map((row) => [row.name, row.qty, row.cutFt]),
+  );
+});
+
+test("plan bay dimensions match the model spacing", () => {
+  const building = computeBuilding({ widthFt: 24, lengthFt: 65, eaveFt: 18.5, pitchId: "2:12" });
+  const plan = buildSheet(building, "plan", { date: "2026-12-10" });
+  assert.equal(plan.baySpacingFt.length, building.bays);
+  for (const spacing of plan.baySpacingFt) assert.equal(spacing, building.baySpacingFt);
+  const svg = sheetToSvg(plan);
+  const label = formatFeet(building.baySpacingFt).replace(/"$/, "");
+  const hits = svg.split(label).length - 1;
+  assert.ok(hits >= building.bays, `expected ${building.bays} bay labels, found ${hits}`);
+  assert.match(svg, /SSBuildPro/);
+});
+
+test("frame-section DXF parses and keeps the drawing layers", () => {
+  const building = computeBuilding({ widthFt: 24, lengthFt: 65, eaveFt: 18.5, pitchId: "2:12" });
+  const sheet = buildSheet(building, "frame", { date: "2026-12-10" });
+  const dxf = toDxf(sheet.entities);
+  const path = "/tmp/ssbuildpro-frame.dxf";
+  writeFileSync(path, dxf);
+  const py = spawnSync("python3", ["-c", `
+import ezdxf
+doc = ezdxf.readfile(${JSON.stringify(path)})
+msp = doc.modelspace()
+layers = {e.dxf.layer for e in msp}
+missing = {"FRAME", "GIRTS", "PURLINS", "DIMS", "TEXT"} - layers
+assert not missing, sorted(missing)
+assert len(list(msp.query("LINE"))) > 10
+assert len(list(msp.query("ARC"))) >= 4
+texts = [e.dxf.text for e in msp.query("TEXT")]
+assert any("SSBuildPro" in t for t in texts), texts[:8]
+assert any("2'-6" in t for t in texts), [t for t in texts if "PURLIN" in t.upper()]
+`], { encoding: "utf8" });
+  assert.equal(py.status, 0, py.stderr || py.stdout);
+  assert.equal(APP.name, "SSBuildPro");
 });
 
 test("source tree does not carry the removed product names", () => {

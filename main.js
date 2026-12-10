@@ -1,5 +1,7 @@
-import { DEFAULTS, QUANTITY_NOTES } from "./specs.js";
-import { formatFeet, rowsToCsv, rowsToText, summaryLine } from "./takeoff.js";
+import { APP, DEFAULTS, QUANTITY_NOTES } from "./specs.js";
+import { formatFeet, rowsToCsv, rowsToText, sheetingRows, structureRows, summaryLine } from "./takeoff.js";
+import { SHEETS, buildAllSheets, buildSheet, sheetToSvg } from "./drawings.js";
+import { toDxf } from "./dxf.js";
 import { COLORS, createViewer } from "./viewer.js";
 
 const params = new URLSearchParams(location.search);
@@ -18,6 +20,9 @@ const state = {
   xray: params.get("xray") === "1" || params.get("view") === "xray" || params.get("view") === "eave",
   doors: params.get("doors") === "1",
   skylights: params.get("skylights") !== "0",
+  gauge: gaugeParam(params.get("gauge")),
+  mode: params.get("mode") === "2d" ? "2d" : "3d",
+  sheetId: SHEETS.some((sheet) => sheet.id === params.get("sheet")) ? params.get("sheet") : "plan",
 };
 
 const viewer = createViewer(document.getElementById("viewport"));
@@ -40,6 +45,9 @@ document.querySelectorAll("[data-pitch]").forEach((btn) => {
     syncPitchButtons();
     refresh();
   });
+});
+document.querySelectorAll("#gauge-group [data-gauge]").forEach((btn) => {
+  btn.addEventListener("click", () => setGauge(Number(btn.dataset.gauge)));
 });
 document.querySelectorAll("[data-profile]").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -80,44 +88,33 @@ modal.addEventListener("click", (event) => {
   if (event.target === modal) closeCutList();
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeCutList();
+  if (event.key === "Escape") {
+    if (modal.classList.contains("open")) closeCutList();
+  }
 });
-document.querySelectorAll("[data-filter]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    state.filter = btn.dataset.filter;
-    document.querySelectorAll("[data-filter]").forEach((b) => b.classList.toggle("active", b === btn));
-    renderCutList();
-  });
+document.getElementById("mode-3d").addEventListener("click", () => setMode("3d"));
+document.getElementById("mode-2d").addEventListener("click", () => setMode("2d"));
+document.getElementById("dl-svg").addEventListener("click", () => {
+  const sheet = currentSheet();
+  if (!sheet) return;
+  downloadBlob(new Blob([sheetToSvg(sheet)], { type: "image/svg+xml" }), `${fileBase(sheet)}.svg`);
 });
-document.getElementById("copy-cutlist").addEventListener("click", async () => {
-  const building = viewer.building;
-  if (!building) return;
-  const text = `${rowsToText(building)}\n\n${QUANTITY_NOTES.join("\n")}`;
-  await navigator.clipboard.writeText(text);
-  const btn = document.getElementById("copy-cutlist");
-  btn.textContent = "Copied";
-  setTimeout(() => { btn.textContent = "Copy text"; }, 1400);
+document.getElementById("dl-dxf").addEventListener("click", () => {
+  const sheet = currentSheet();
+  if (!sheet) return;
+  downloadBlob(new Blob([toDxf(sheet.entities)], { type: "application/dxf" }), `${fileBase(sheet)}.dxf`);
 });
-document.getElementById("export-csv").addEventListener("click", () => {
-  const building = viewer.building;
-  if (!building) return;
-  const csv = rowsToCsv(building.rows);
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  const w = Math.round(building.widthFt);
-  const l = Math.round(building.lengthFt);
-  link.href = url;
-  link.download = `steel-building-${w}x${l}-cutlist.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
-});
+document.getElementById("dl-pdf").addEventListener("click", () => downloadPdf());
 
 syncControls();
 renderSwatches();
+buildSheetTabs();
 refresh();
 applyView(params.get("view") || "iso", { keepXray: params.get("xray") === "1" });
+setMode(state.mode);
 if (params.get("cutlist") === "1") openCutList();
+window.__ssReady = true;
+window.__exportPdf = downloadPdf;
 
 function refresh() {
   const building = viewer.rebuild(currentInput());
@@ -135,6 +132,7 @@ function currentInput() {
     overhangFt: state.overhangFt,
     pitchId: state.pitchId,
     profileId: state.profileId,
+    gauge: state.gauge,
     roofColor: state.roofColor,
     wallColor: state.wallColor,
     trimColor: state.trimColor,
@@ -157,6 +155,7 @@ function paintHud(building) {
     el.textContent = building.badge || "";
   }
   document.getElementById("modal-summary").textContent = summaryLine(building);
+  if (state.mode === "2d") renderDrawing();
 }
 
 function renderCutList() {
@@ -170,24 +169,8 @@ function renderCutList() {
     alert.textContent = `${building.badge}. ${building.placeholderNote}`;
     body.appendChild(alert);
   }
-  const rows = filterRows(building.rows, state.filter);
-  const sections = [
-    ["frame", "Primary frame"],
-    ["secondary", "Purlins, girts, posts, and headers"],
-    ["panel", "Sheeting"],
-    ["trim", "Trim"],
-  ];
-  for (const [key, title] of sections) {
-    const part = rows.filter((row) => row.section === key);
-    if (!part.length) continue;
-    const section = document.createElement("section");
-    section.className = "bom-section";
-    const heading = document.createElement("h3");
-    heading.textContent = `${title} · ${part.reduce((sum, row) => sum + row.qty, 0)} pieces`;
-    section.appendChild(heading);
-    section.appendChild(renderTable(part));
-    body.appendChild(section);
-  }
+  body.appendChild(listBlock(building, "Structure List", structureRows(building), "structure"));
+  body.appendChild(listBlock(building, "Sheeting & Trim List", sheetingRows(building), "sheeting"));
   const notes = document.createElement("div");
   notes.className = "notes";
   const label = document.createElement("strong");
@@ -201,6 +184,62 @@ function renderCutList() {
   }
   notes.appendChild(list);
   body.appendChild(notes);
+}
+
+function listBlock(building, title, rows, kind) {
+  const section = document.createElement("section");
+  section.className = "bom-section";
+  section.dataset.list = kind;
+  const head = document.createElement("div");
+  head.className = "list-head";
+  const heading = document.createElement("h3");
+  heading.textContent = `${title} · ${rows.reduce((sum, row) => sum + row.qty, 0)} pieces`;
+  head.appendChild(heading);
+  const actions = document.createElement("div");
+  actions.className = "export-actions";
+  if (kind === "sheeting") {
+    const gauge = document.createElement("div");
+    gauge.className = "gauge-inline";
+    gauge.appendChild(document.createTextNode("Gauge"));
+    for (const value of [29, 26]) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `pill${state.gauge === value ? " active" : ""}`;
+      btn.textContent = `${value}ga`;
+      btn.addEventListener("click", () => setGauge(value));
+      gauge.appendChild(btn);
+    }
+    actions.appendChild(gauge);
+  }
+  actions.appendChild(actionButton("Copy", async (btn) => {
+    const text = `${rowsToText(building, rows, `${APP.name} — ${title}`)}\n\n${QUANTITY_NOTES.join("\n")}`;
+    await navigator.clipboard.writeText(text);
+    btn.textContent = "Copied";
+    setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+  }));
+  actions.appendChild(actionButton("Download CSV", () => {
+    const slug = kind === "structure" ? "structure" : "sheeting-trim";
+    downloadBlob(
+      new Blob([rowsToCsv(rows)], { type: "text/csv;charset=utf-8" }),
+      `${APP.name}-${Math.round(building.widthFt)}x${Math.round(building.lengthFt)}-${slug}.csv`,
+    );
+  }));
+  head.appendChild(actions);
+  section.appendChild(head);
+  const wrap = document.createElement("div");
+  wrap.className = "table-scroll";
+  wrap.appendChild(renderTable(rows));
+  section.appendChild(wrap);
+  return section;
+}
+
+function actionButton(label, onClick) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn-secondary";
+  btn.textContent = label;
+  btn.addEventListener("click", () => onClick(btn));
+  return btn;
 }
 
 function renderTable(rows) {
@@ -232,11 +271,94 @@ function cell(text, numeric) {
   return td;
 }
 
-function filterRows(rows, filter) {
-  if (filter === "steel") return rows.filter((row) => row.section === "frame" || row.section === "secondary");
-  if (filter === "roof") return rows.filter((row) => row.category === "roof");
-  if (filter === "wall") return rows.filter((row) => row.category === "wall");
-  return rows;
+function setGauge(gauge) {
+  state.gauge = gauge;
+  document.querySelectorAll("[data-gauge]").forEach((btn) => {
+    btn.classList.toggle("active", Number(btn.dataset.gauge) === gauge);
+  });
+  refresh();
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  document.body.classList.toggle("mode-2d", mode === "2d");
+  document.getElementById("drawings").hidden = mode !== "2d";
+  document.getElementById("mode-3d").classList.toggle("active", mode === "3d");
+  document.getElementById("mode-2d").classList.toggle("active", mode === "2d");
+  if (mode === "2d") renderDrawing();
+}
+
+function buildSheetTabs() {
+  const host = document.getElementById("sheet-tabs");
+  host.replaceChildren();
+  for (const sheet of SHEETS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "pill";
+    btn.dataset.sheet = sheet.id;
+    btn.textContent = `${sheet.number} ${sheet.title}`;
+    btn.addEventListener("click", () => {
+      state.sheetId = sheet.id;
+      renderDrawing();
+    });
+    host.appendChild(btn);
+  }
+}
+
+function renderDrawing() {
+  const building = viewer.building;
+  if (!building) return;
+  document.querySelectorAll("[data-sheet]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.sheet === state.sheetId);
+  });
+  const sheet = currentSheet();
+  const stage = document.getElementById("sheet-stage");
+  stage.innerHTML = sheetToSvg(sheet);
+}
+
+function currentSheet() {
+  return buildSheet(viewer.building, state.sheetId, { date: today() });
+}
+
+async function downloadPdf() {
+  const building = viewer.building;
+  if (!building || !window.jspdf) return;
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ unit: "in", format: [17, 11] });
+  const sheets = buildAllSheets(building, { date: today() });
+  for (let i = 0; i < sheets.length; i++) {
+    if (i > 0) pdf.addPage([17, 11]);
+    const svg = new DOMParser().parseFromString(sheetToSvg(sheets[i]), "image/svg+xml").documentElement;
+    await pdf.svg(svg, { x: 0, y: 0, width: 17, height: 11 });
+  }
+  const name = `${APP.name}-${Math.round(building.widthFt)}x${Math.round(building.lengthFt)}-drawings.pdf`;
+  if (params.get("pdf") === "base64") {
+    window.__pdfBase64 = pdf.output("datauristring");
+    return;
+  }
+  pdf.save(name);
+}
+
+function fileBase(sheet) {
+  const building = viewer.building;
+  return `${APP.name}-${Math.round(building.widthFt)}x${Math.round(building.lengthFt)}-${sheet.id}`;
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function gaugeParam(value) {
+  return value === "26" ? 26 : 29;
 }
 
 function renderSwatches() {
@@ -290,6 +412,9 @@ function syncControls() {
   document.getElementById("ctrl-xray").checked = state.xray;
   document.getElementById("ctrl-doors").checked = state.doors;
   document.getElementById("ctrl-skylights").checked = state.skylights;
+  document.querySelectorAll("[data-gauge]").forEach((btn) => {
+    btn.classList.toggle("active", Number(btn.dataset.gauge) === state.gauge);
+  });
   viewer.setSkylights(state.skylights);
   viewer.setDoors(state.doors);
   syncPitchButtons();

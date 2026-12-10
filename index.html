@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Steel Building Configurator</title>
+  <title>SSBuildPro</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -12,11 +12,27 @@
 
   <header class="brand-bar">
     <div>
-      <div class="brand-logo">Steel Building Configurator</div>
-      <div class="brand-sub">Frame, sheeting, and shop cut list · 0.1.0</div>
+      <div class="brand-logo">SSBuildPro</div>
+      <div class="brand-sub">Frame, sheeting, cut lists, and drawings · 0.2.0</div>
+    </div>
+    <div class="mode-switch" role="tablist">
+      <button class="cam-btn active" type="button" id="mode-3d">3D Model</button>
+      <button class="cam-btn" type="button" id="mode-2d">2D Drawings</button>
     </div>
     <div id="pitch-badge" class="badge-unverified" hidden>4:12 specs unverified</div>
   </header>
+
+  <section id="drawings" class="drawings" hidden>
+    <div class="drawing-toolbar">
+      <div class="sheet-tabs" id="sheet-tabs"></div>
+      <div class="export-actions">
+        <button class="btn-secondary" type="button" id="dl-svg">Download SVG</button>
+        <button class="btn-secondary" type="button" id="dl-pdf">Download PDF</button>
+        <button class="btn-secondary" type="button" id="dl-dxf">Download DXF</button>
+      </div>
+    </div>
+    <div id="sheet-stage" class="sheet-stage"></div>
+  </section>
 
   <nav class="cam-bar" aria-label="Camera">
     <button class="cam-btn active" type="button" data-cam="iso">3/4 Exterior</button>
@@ -83,6 +99,12 @@
       </div>
       <p class="readout" id="pitch-readout"></p>
 
+      <div class="section-title">Panel gauge</div>
+      <div class="seg-group" id="gauge-group">
+        <button class="seg-btn active" type="button" data-gauge="29">29ga<small>Default</small></button>
+        <button class="seg-btn" type="button" data-gauge="26">26ga<small>Heavier sheet</small></button>
+      </div>
+
       <div class="section-title">Panel profile</div>
       <div class="seg-group" id="profile-group">
         <button class="seg-btn active" type="button" data-profile="rib">38-inch ribbed<small>36-inch coverage</small></button>
@@ -126,22 +148,12 @@
         </div>
         <button class="close-btn" type="button" id="close-cutlist" aria-label="Close">×</button>
       </div>
-      <div class="modal-toolbar">
-        <div class="filter-pills">
-          <button class="pill active" type="button" data-filter="all">All</button>
-          <button class="pill" type="button" data-filter="steel">Steel</button>
-          <button class="pill" type="button" data-filter="roof">Roof</button>
-          <button class="pill" type="button" data-filter="wall">Walls</button>
-        </div>
-        <div class="export-actions">
-          <button class="btn-secondary" type="button" id="copy-cutlist">Copy text</button>
-          <button class="btn-secondary" type="button" id="export-csv">Download CSV</button>
-        </div>
-      </div>
       <div class="modal-body" id="cutlist-body"></div>
     </div>
   </div>
 
+  <script src="./vendor/jspdf/jspdf.umd.min.js"></script>
+  <script src="./vendor/svg2pdf/svg2pdf.umd.min.js"></script>
   <script type="importmap">
     {
       "imports": {

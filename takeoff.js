@@ -182,11 +182,26 @@ function uniqueSorted(values, eps = 0.08) {
 }
 
 function pushRow(rows, row) {
+  const list = row.section === "panel" || row.section === "trim" ? "sheeting" : "structure";
   rows.push({
     totalFt: row.cutFt == null ? null : row.qty * row.cutFt,
     note: "",
+    list,
     ...row,
   });
+}
+
+export function structureRows(building) {
+  return building.rows.filter((row) => row.list === "structure");
+}
+
+export function sheetingRows(building) {
+  return building.rows.filter((row) => row.list === "sheeting");
+}
+
+function panelGauge(cfg) {
+  const gauge = Number(cfg.gauge);
+  return SHEATHING.gauges.includes(gauge) ? gauge : SHEATHING.defaultGauge;
 }
 
 /**
@@ -318,6 +333,7 @@ export function computeBuilding(input = {}) {
   const headers = layoutHeaders({ openings, baySpacingFt, endWalls });
 
   const profile = SHEATHING.profiles[cfg.profileId] || SHEATHING.profiles.rib;
+  const gauge = panelGauge(cfg);
   const sheet = layoutSheets({
     widthFt,
     lengthFt,
@@ -371,7 +387,7 @@ export function computeBuilding(input = {}) {
     spec: `${m.pipe.description}, bent`,
     items: topPipes.map((p) => ({ qty: perSlope, cutFt: p.developedFt })),
     note: joinNotes(
-      `Arc plus ${formatFeet(sleeveFt)} sleeve each end. Two tubes per eave continue into the top chord.`,
+      `Arc plus a provisional ${formatFeet(sleeveFt)} sleeve into the leg and ${formatFeet(sleeveFt)} into the chord. Two tubes per eave continue into the top chord.`,
       unverifiedNote,
     ),
   });
@@ -382,7 +398,7 @@ export function computeBuilding(input = {}) {
     spec: `${m.pipe.description}, bent`,
     items: bottomPipes.map((p) => ({ qty: perSlope, cutFt: p.developedFt })),
     note: joinNotes(
-      `Tighter haunch into the bottom chord, with the same ${formatFeet(sleeveFt)} sleeves.`,
+      `Tighter haunch into the bottom chord, with the same provisional ${formatFeet(sleeveFt)} sleeves.`,
       unverifiedNote,
     ),
   });
@@ -416,7 +432,7 @@ export function computeBuilding(input = {}) {
     qty: frames * 2 * webPanels,
     cutFt: webCutFt,
     note: joinNotes(
-      `${webPanels} zig-zag diagonals per slope. Panel length along the chord is ${formatFeet(webPanelFt)} (max ${formatFeet(m.truss.webMaxPanelFt)}). Centerline length, no weld allowance.`,
+      `${webPanels} zig-zag diagonals per slope. Panel length along the chord is ${formatFeet(webPanelFt)} (confirmed max ${formatFeet(m.truss.webMaxPanelFt)}). Centerline length, no weld allowance.`,
       unverifiedNote,
     ),
   });
@@ -452,7 +468,7 @@ export function computeBuilding(input = {}) {
     qty: purlinPieces,
     cutFt: baySpacingFt,
     note: joinNotes(
-      `${purlins.count} lines per side × 2 sides × ${bays} bays. Cut length is the frame spacing. On-center along the slope is ${formatFeet(purlins.spacingFt)}.`,
+      `${purlins.count} lines per side × 2 sides × ${bays} bays. Cut length is the frame spacing. Confirmed on-center spacing along the slope is ${formatFeet(purlins.spacingFt)}.`,
       unverifiedNote,
     ),
   });
@@ -571,12 +587,26 @@ export function computeBuilding(input = {}) {
     ),
   });
 
+  const fastenedPieces = purlinPieces + girtSegments.length + headers.length;
+  pushRow(rows, {
+    section: "secondary",
+    category: "frame",
+    name: "Structural fastener",
+    spec: m.fastener.description,
+    qty: fastenedPieces * m.fastener.perEnd * 2,
+    cutFt: null,
+    note: joinNotes(
+      `${m.fastener.perEnd} screws at each end of each purlin, girt, and header (${fastenedPieces} pieces).`,
+      unverifiedNote,
+    ),
+  });
+
   for (const panel of sheet.panels) {
     pushRow(rows, {
       section: "panel",
       category: panel.category,
       name: panel.name,
-      spec: `${profile.name}, ${SHEATHING.gauge}ga`,
+      spec: `${profile.name}, ${gauge}ga`,
       qty: panel.qty,
       cutFt: panel.cutFt,
       note: `${panel.color}. ${panel.note || ""}`.trim(),
@@ -587,7 +617,7 @@ export function computeBuilding(input = {}) {
       section: "trim",
       category: trim.category,
       name: trim.name,
-      spec: trim.spec,
+      spec: `${trim.spec}, ${gauge}ga panels`,
       qty: trim.sticks,
       cutFt: null,
       totalFt: trim.netFt,
@@ -646,6 +676,7 @@ export function computeBuilding(input = {}) {
     girtSegments,
     headers,
     profile,
+    gauge,
     rows,
     areas: {
       roofFt: roofAreaFt,
@@ -1029,14 +1060,14 @@ function csvEscape(value) {
   return text;
 }
 
-export function rowsToText(building) {
+export function rowsToText(building, rows = building.rows, heading = "SSBuildPro") {
   const lines = [
-    "STEEL BUILDING CONFIGURATOR — SHOP CUT LIST",
+    heading,
     summaryLine(building),
     "",
   ];
   let section = "";
-  for (const row of building.rows) {
+  for (const row of rows) {
     if (row.section !== section) {
       section = row.section;
       lines.push(`=== ${section.toUpperCase()} ===`);
@@ -1059,5 +1090,6 @@ export function summaryLine(building) {
     pitch,
     `peak ${formatFeet(building.peakFt)}`,
     building.profile.name,
+    `${building.gauge}ga`,
   ].join(" · ");
 }
