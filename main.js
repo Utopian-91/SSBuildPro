@@ -83,6 +83,7 @@ document.querySelectorAll("[data-cam]").forEach((btn) => {
 });
 
 document.getElementById("open-cutlist").addEventListener("click", openCutList);
+document.getElementById("open-cutlist-mobile").addEventListener("click", openCutList);
 document.getElementById("close-cutlist").addEventListener("click", closeCutList);
 modal.addEventListener("click", (event) => {
   if (event.target === modal) closeCutList();
@@ -109,10 +110,13 @@ document.getElementById("dl-pdf").addEventListener("click", () => downloadPdf())
 syncControls();
 renderSwatches();
 buildSheetTabs();
+bindSettingsSheet();
+bindSheetZoom();
 refresh();
 applyView(params.get("view") || "iso", { keepXray: params.get("xray") === "1" });
 setMode(state.mode);
 if (params.get("cutlist") === "1") openCutList();
+registerHostedWorker();
 window.__ssReady = true;
 window.__exportPdf = downloadPdf;
 
@@ -140,8 +144,11 @@ function currentInput() {
 }
 
 function paintHud(building) {
-  document.getElementById("hud-footprint").textContent =
-    `${trimNum(building.widthFt)}' × ${trimNum(building.lengthFt)}'`;
+  const footprint = `${trimNum(building.widthFt)}' × ${trimNum(building.lengthFt)}'`;
+  document.getElementById("hud-footprint").textContent = footprint;
+  document.getElementById("sheet-footprint").textContent = footprint;
+  document.getElementById("sheet-takeoff").textContent =
+    `${Math.round(building.areas.roofFt).toLocaleString()} sq ft roof · ${building.bays} bays · peak ${formatFeet(building.peakFt)}`;
   document.getElementById("hud-roof").textContent = `${Math.round(building.areas.roofFt).toLocaleString()} sq ft`;
   document.getElementById("hud-wall").textContent = `${Math.round(building.areas.netWallFt).toLocaleString()} sq ft`;
   document.getElementById("hud-bays").textContent =
@@ -213,8 +220,12 @@ function listBlock(building, title, rows, kind) {
   }
   actions.appendChild(actionButton("Copy", async (btn) => {
     const text = `${rowsToText(building, rows, `${APP.name} — ${title}`)}\n\n${QUANTITY_NOTES.join("\n")}`;
-    await navigator.clipboard.writeText(text);
-    btn.textContent = "Copied";
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = "Copied";
+    } catch {
+      btn.textContent = "Unavailable";
+    }
     setTimeout(() => { btn.textContent = "Copy"; }, 1200);
   }));
   actions.appendChild(actionButton("Download CSV", () => {
@@ -285,7 +296,12 @@ function setMode(mode) {
   document.getElementById("drawings").hidden = mode !== "2d";
   document.getElementById("mode-3d").classList.toggle("active", mode === "3d");
   document.getElementById("mode-2d").classList.toggle("active", mode === "2d");
-  if (mode === "2d") renderDrawing();
+  if (mode === "2d") {
+    document.getElementById("settings-sheet").classList.remove("expanded");
+    document.getElementById("sheet-toggle").setAttribute("aria-expanded", "false");
+    renderDrawing();
+  }
+  window.dispatchEvent(new Event("resize"));
 }
 
 function buildSheetTabs() {
@@ -312,8 +328,8 @@ function renderDrawing() {
     btn.classList.toggle("active", btn.dataset.sheet === state.sheetId);
   });
   const sheet = currentSheet();
-  const stage = document.getElementById("sheet-stage");
-  stage.innerHTML = sheetToSvg(sheet);
+  document.getElementById("sheet-zoom").innerHTML = sheetToSvg(sheet);
+  resetSheetZoom();
 }
 
 function currentSheet() {
@@ -336,7 +352,7 @@ async function downloadPdf() {
     window.__pdfBase64 = pdf.output("datauristring");
     return;
   }
-  pdf.save(name);
+  await downloadBlob(pdf.output("blob"), name);
 }
 
 function fileBase(sheet) {
@@ -344,13 +360,144 @@ function fileBase(sheet) {
   return `${APP.name}-${Math.round(building.widthFt)}x${Math.round(building.lengthFt)}-${sheet.id}`;
 }
 
-function downloadBlob(blob, name) {
+function isIos() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+async function downloadBlob(blob, name) {
+  const file = new File([blob], name, { type: blob.type || "application/octet-stream" });
+  if (isIos() && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: name });
+      return;
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+let sheetZoom = { scale: 1, x: 0, y: 0 };
+
+function resetSheetZoom() {
+  sheetZoom = { scale: 1, x: 0, y: 0 };
+  applySheetZoom();
+}
+
+function applySheetZoom() {
+  const zoom = document.getElementById("sheet-zoom");
+  if (!zoom) return;
+  zoom.style.transform = `translate(${sheetZoom.x}px, ${sheetZoom.y}px) scale(${sheetZoom.scale})`;
+}
+
+function bindSheetZoom() {
+  const stage = document.getElementById("sheet-stage");
+  const pointers = new Map();
+  let pinch = null;
+  stage.addEventListener("pointerdown", (event) => {
+    if (event.target.closest("button")) return;
+    stage.setPointerCapture(event.pointerId);
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinch = {
+        dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+        scale: sheetZoom.scale,
+        x: sheetZoom.x,
+        y: sheetZoom.y,
+        mx: (a.x + b.x) / 2,
+        my: (a.y + b.y) / 2,
+      };
+    }
+  });
+  stage.addEventListener("pointermove", (event) => {
+    if (!pointers.has(event.pointerId)) return;
+    const prev = pointers.get(event.pointerId);
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size >= 2 && pinch) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      sheetZoom.scale = Math.min(6, Math.max(1, pinch.scale * (dist / pinch.dist)));
+      sheetZoom.x = pinch.x + (mx - pinch.mx);
+      sheetZoom.y = pinch.y + (my - pinch.my);
+      applySheetZoom();
+    } else if (pointers.size === 1 && sheetZoom.scale > 1) {
+      sheetZoom.x += event.clientX - prev.x;
+      sheetZoom.y += event.clientY - prev.y;
+      applySheetZoom();
+    }
+  });
+  const end = (event) => {
+    pointers.delete(event.pointerId);
+    if (pointers.size < 2) pinch = null;
+  };
+  stage.addEventListener("pointerup", end);
+  stage.addEventListener("pointercancel", end);
+  stage.addEventListener("wheel", (event) => {
+    if (!event.ctrlKey && Math.abs(event.deltaY) < 1) return;
+    event.preventDefault();
+    const next = Math.min(6, Math.max(1, sheetZoom.scale * (event.deltaY < 0 ? 1.08 : 0.92)));
+    sheetZoom.scale = next;
+    if (next === 1) {
+      sheetZoom.x = 0;
+      sheetZoom.y = 0;
+    }
+    applySheetZoom();
+  }, { passive: false });
+}
+
+function bindSettingsSheet() {
+  const sheet = document.getElementById("settings-sheet");
+  const toggle = document.getElementById("sheet-toggle");
+  const phone = () => window.matchMedia("(max-width: 820px)").matches;
+  let startY = 0;
+  let tracking = false;
+  let moved = false;
+
+  function setOpen(open) {
+    sheet.classList.toggle("expanded", open);
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  toggle.addEventListener("pointerdown", (event) => {
+    if (!phone()) return;
+    tracking = true;
+    moved = false;
+    startY = event.clientY;
+    toggle.setPointerCapture(event.pointerId);
+  });
+  toggle.addEventListener("pointermove", (event) => {
+    if (!tracking) return;
+    if (Math.abs(event.clientY - startY) > 10) moved = true;
+  });
+  toggle.addEventListener("pointerup", (event) => {
+    if (!tracking) return;
+    tracking = false;
+    const dy = event.clientY - startY;
+    if (dy <= -28) setOpen(true);
+    else if (dy >= 28) setOpen(false);
+    else if (!moved) setOpen(!sheet.classList.contains("expanded"));
+  });
+  toggle.addEventListener("click", (event) => {
+    if (!phone()) return;
+    event.preventDefault();
+  });
+}
+
+function registerHostedWorker() {
+  const hosted = document.querySelector('meta[name="ssbuildpro-host"]')?.content === "site";
+  if (!hosted || location.protocol === "file:" || !("serviceWorker" in navigator)) return;
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
 
 function today() {

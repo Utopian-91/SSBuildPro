@@ -1,0 +1,5 @@
+# Static host for the phone-friendly app. `npm run build` fills `site/`.
+# No tokens or credentials belong in this file.
+[build]
+  command = "npm run build"
+  publish = "site"

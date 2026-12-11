@@ -5,6 +5,15 @@ All notable changes to SSBuildPro are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.3.0 - 2026-12-11
+
+### Added
+
+- Phone layout below 820px. The model fills the screen, and building size plus the live takeoff sit on a bottom-sheet handle. Tap or swipe the handle for settings. View buttons and the 3D/2D tabs are sized for fingers.
+- Touch on the 3D view: one finger orbits, pinch zooms, two fingers pan. 2D sheets fit the screen width and pinch-zoom and pan. Cut-list tables scroll sideways inside the dialog.
+- Web app manifest and icons so the hosted site can be added to a home screen, and an offline service worker for that hosted copy. The single-file release does not register it.
+- `netlify.toml` publishes the `site/` folder written by `npm run build`.
+
 ## 0.2.1 - 2026-12-11
 
 ### Added

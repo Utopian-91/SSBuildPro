@@ -2,8 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#101820" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SSBuildPro" />
   <title>SSBuildPro</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icons/icon-192.png" type="image/png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -13,7 +22,7 @@
   <header class="brand-bar">
     <div>
       <div class="brand-logo">SSBuildPro</div>
-      <div class="brand-sub">Frame, sheeting, cut lists, and drawings · 0.2.1</div>
+      <div class="brand-sub">Frame, sheeting, cut lists, and drawings · 0.3.0</div>
     </div>
     <div class="mode-switch" role="tablist">
       <button class="cam-btn active" type="button" id="mode-3d">3D Model</button>
@@ -31,7 +40,9 @@
         <button class="btn-secondary" type="button" id="dl-dxf">Download DXF</button>
       </div>
     </div>
-    <div id="sheet-stage" class="sheet-stage"></div>
+    <div id="sheet-stage" class="sheet-stage">
+      <div id="sheet-zoom" class="sheet-zoom"></div>
+    </div>
   </section>
 
   <nav class="cam-bar" aria-label="Camera">
@@ -68,8 +79,16 @@
     <button class="cta-btn" type="button" id="open-cutlist">View &amp; export cut list</button>
   </section>
 
-  <aside class="sidebar">
-    <div class="sidebar-scroll">
+  <aside class="sidebar" id="settings-sheet">
+    <div class="sheet-bar">
+      <button class="sheet-handle" type="button" id="sheet-toggle" aria-expanded="false" aria-controls="settings-panel">
+        <span class="sheet-grab" aria-hidden="true"></span>
+        <span class="sheet-size" id="sheet-footprint">24' × 65'</span>
+        <span class="sheet-metrics" id="sheet-takeoff">Live takeoff</span>
+      </button>
+      <button class="cta-btn sheet-cutlist" type="button" id="open-cutlist-mobile">Cut list</button>
+    </div>
+    <div class="sidebar-scroll" id="settings-panel">
       <div class="section-title">Building</div>
 
       <div class="control-row">

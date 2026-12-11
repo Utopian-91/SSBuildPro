@@ -39,6 +39,12 @@ export function createViewer(canvas) {
   controls.minDistance = 3;
   controls.maxDistance = 280;
   controls.target.set(0, 9, 0);
+  // One finger orbits. Pinch zooms and two fingers pan.
+  controls.enableZoom = true;
+  controls.enablePan = true;
+  controls.touches.ONE = THREE.TOUCH.ROTATE;
+  controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+  canvas.style.touchAction = "none";
 
   scene.add(new THREE.HemisphereLight("#f4f7fb", "#6d7a62", 0.95));
   const sun = new THREE.DirectionalLight("#fff6e8", 2.15);
@@ -93,9 +99,10 @@ export function createViewer(canvas) {
   function resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h);
     camera.aspect = w / Math.max(1, h);
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
   }
 
   function clearRoot() {
@@ -643,6 +650,15 @@ export function createViewer(canvas) {
     } else if (view === "top") {
       camera.position.set(0.2, span * 1.05, 0.2);
       controls.target.set(0, 0, 0);
+    }
+    // A portrait phone is much narrower than the desktop frame, so step back
+    // and aim a little lower. The building then sits above the bottom sheet.
+    if (window.matchMedia("(max-width: 820px)").matches) {
+      const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+      const scale = Math.min(2.6, Math.max(1, 1.45 / Math.max(aspect, 0.35)));
+      const offset = camera.position.clone().sub(controls.target).multiplyScalar(scale);
+      camera.position.copy(controls.target).add(offset);
+      controls.target.y -= 2;
     }
     camera.lookAt(controls.target);
     controls.update();

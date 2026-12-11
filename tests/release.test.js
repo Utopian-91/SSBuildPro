@@ -14,7 +14,7 @@ function pageShell(source) {
 test("release file is one classic script with the app inlined", () => {
   const shell = pageShell(html);
   assert.match(html, /SSBuildPro/);
-  assert.match(html, /0\.2\.1/);
+  assert.match(html, /0\.3\.0/);
   assert.match(html, /Main column pipe/);
   assert.match(html, /\(\(\)\s*=>\s*\{|\(function\s*\(\)\s*\{/);
   assert.equal((shell.match(/<script\b/gi) || []).length, 1, "expected a single inline script");
@@ -49,4 +49,30 @@ test("built file contains no external src or href URLs", () => {
   }
 
   assert.equal(/https?:\/\//i.test(shell), false, "page shell still points at a network URL");
+  assert.doesNotMatch(shell, /manifest\.webmanifest|serviceWorker|ssbuildpro-host/);
+});
+
+test("hosted manifest and Netlify publish folder", () => {
+  const root = join(import.meta.dirname, "..");
+  const manifest = JSON.parse(readFileSync(join(root, "manifest.webmanifest"), "utf8"));
+  assert.equal(manifest.name, "SSBuildPro");
+  assert.equal(manifest.short_name, "SSBuildPro");
+  assert.equal(manifest.display, "standalone");
+  assert.ok(manifest.icons.length >= 2);
+  const blob = JSON.stringify(manifest).toLowerCase();
+  assert.equal(blob.includes("portagrace"), false);
+  assert.equal(blob.includes("exsel"), false);
+  for (const icon of manifest.icons) {
+    assert.equal(/^https?:/i.test(icon.src), false, icon.src);
+    assert.ok(readFileSync(join(root, icon.src)).length > 32);
+  }
+  const netlify = readFileSync(join(root, "netlify.toml"), "utf8");
+  assert.match(netlify, /publish\s*=\s*"site"/);
+  assert.doesNotMatch(netlify, /publish\s*=\s*"(dist|build|out)"/);
+  const site = readFileSync(join(root, "site", "index.html"), "utf8");
+  assert.match(site, /rel="manifest"/);
+  assert.match(site, /name="ssbuildpro-host" content="site"/);
+  assert.match(site, /0\.3\.0/);
+  assert.ok(readFileSync(join(root, "site", "sw.js")).includes("ssbuildpro-0.3.0"));
+  assert.ok(readFileSync(join(root, "site", "manifest.webmanifest")).includes("SSBuildPro"));
 });

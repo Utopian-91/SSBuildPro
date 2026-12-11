@@ -4,7 +4,9 @@
 
 Download [`release/SSBuildPro.html`](release/SSBuildPro.html) and double-click it. The file opens offline in Chrome, Edge, or Firefox. No install and no web server.
 
-SSBuildPro is a static configurator for a small steel building: the 3D frame, a structure list, a sheeting and trim list, and 2D shop drawings. Version 0.2.1.
+On a phone, the model fills the screen. The building size and live takeoff sit on a handle at the bottom; tap or swipe it to open settings. One finger orbits the model, a pinch zooms, and two fingers pan. Drawings fit the width of the screen and pinch to zoom. The same gestures work in the downloaded file.
+
+SSBuildPro is a static configurator for a small steel building: the 3D frame, a structure list, a sheeting and trim list, and 2D shop drawings. Version 0.3.0.
 
 The frame is a round-pipe building. Each main leg is four 2-1/2" OD x 11ga pipes ganged into a column about 10" deep, on an 8" x 7-1/2" base plate. The roof is a 10" truss with a rounded eave, where bent tubes sleeve into the column pipes and the chords. Only the 2:12 pitch is taken from a frame drawing. 4:12 is offered with those same member sizes marked unverified.
 
@@ -22,7 +24,7 @@ Then open `http://localhost:8080/`. `npm test` runs the quantity and drawing che
 npm test
 ```
 
-`npm run build` (esbuild, a dev dependency) writes `release/SSBuildPro.html`. That file is the one users double-click. It inlines the stylesheet and a classic script bundle of the app modules, three.js, OrbitControls, jsPDF, and svg2pdf. No CDN and no other files.
+`npm run build` (esbuild, a dev dependency) writes `release/SSBuildPro.html` and the Netlify folder `site/`. The release file is the one users double-click: it inlines the stylesheet and a classic script bundle of the app modules, three.js, OrbitControls, jsPDF, and svg2pdf, with no CDN and no other files. `site/` is the same app plus `manifest.webmanifest`, icons, and a service worker so a hosted copy can be added to a phone home screen. `netlify.toml` publishes `site/`. The release file does not register the service worker.
 
 ```bash
 npm install
