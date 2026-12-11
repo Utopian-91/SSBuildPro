@@ -1,5 +1,9 @@
 # Static host for the phone-friendly app. `npm run build` fills `site/`.
-# No tokens or credentials belong in this file.
+# No tokens or credentials belong in this file. Set SSBP_PASSCODE in the
+# Netlify UI, not here.
 [build]
   command = "npm run build"
   publish = "site"
+
+[edge_functions]
+  directory = "netlify/edge-functions"
