@@ -5,6 +5,12 @@ All notable changes to SSBuildPro are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.2.1 - 2026-12-11
+
+### Added
+
+- Offline single-file build at `release/SSBuildPro.html`. Download it and double-click; it opens from a `file://` URL in Chrome, Edge, and Firefox with no server and no network. `npm run build` bundles the app, three.js, OrbitControls, jsPDF, svg2pdf, and the stylesheet into that one page.
+
 ## 0.2.0 - 2026-12-10
 
 ### Added

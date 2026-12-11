@@ -1,21 +1,32 @@
 # SSBuildPro
 
-SSBuildPro is a static configurator for a small steel building: the 3D frame, a structure list, a sheeting and trim list, and 2D shop drawings. Version 0.2.0.
+## For users
+
+Download [`release/SSBuildPro.html`](release/SSBuildPro.html) and double-click it. The file opens offline in Chrome, Edge, or Firefox. No install and no web server.
+
+SSBuildPro is a static configurator for a small steel building: the 3D frame, a structure list, a sheeting and trim list, and 2D shop drawings. Version 0.2.1.
 
 The frame is a round-pipe building. Each main leg is four 2-1/2" OD x 11ga pipes ganged into a column about 10" deep, on an 8" x 7-1/2" base plate. The roof is a 10" truss with a rounded eave, where bent tubes sleeve into the column pipes and the chords. Only the 2:12 pitch is taken from a frame drawing. 4:12 is offered with those same member sizes marked unverified.
 
-## Run it
+## For developers
 
-No build step and no install. The page is an ES module, so open it through a static server (a browser will block module imports from a `file://` URL). From this directory:
+The source page (`index.html`) is an ES module, so open it through a static server (a browser will block module imports from a `file://` URL). From this directory:
 
 ```bash
 python3 -m http.server 8080
 ```
 
-Then open `http://localhost:8080/`. `npm test` runs the quantity and drawing checks with Node. Python with `ezdxf` is used to confirm the DXF file parses. There is no package install for the app itself.
+Then open `http://localhost:8080/`. `npm test` runs the quantity and drawing checks with Node, including a check that `release/SSBuildPro.html` has no external `src` or `href` URLs. Python with `ezdxf` is used to confirm the DXF file parses. There is no package install for the app itself.
 
 ```bash
 npm test
+```
+
+`npm run build` (esbuild, a dev dependency) writes `release/SSBuildPro.html`. That file is the one users double-click. It inlines the stylesheet and a classic script bundle of the app modules, three.js, OrbitControls, jsPDF, and svg2pdf. No CDN and no other files.
+
+```bash
+npm install
+npm run build
 ```
 
 A later Android wrapper can load this same folder in a WebView. Keep serving the files over HTTP, or allow the WebView to load local modules. Nothing here calls a paid API or needs a credential.
@@ -53,4 +64,4 @@ URL parameters: `view` (`iso`, `xray`, `gable`, `eave`, `top`), `xray=1`, `pitch
 
 ## Tests
 
-`tests/takeoff.test.js` checks bay count, the 5-purlin reference, girt rows, the 24 x 65 frame counts, that the structure list and the sheeting list partition every row, that gauge changes only sheeting and trim labels, that plan bay dimensions match the model, and that a frame-section DXF parses in ezdxf.
+`tests/takeoff.test.js` checks bay count, the 5-purlin reference, girt rows, the 24 x 65 frame counts, that the structure list and the sheeting list partition every row, that gauge changes only sheeting and trim labels, that plan bay dimensions match the model, and that a frame-section DXF parses in ezdxf. `tests/release.test.js` checks that the committed single-file build does not point at any external `src` or `href`.

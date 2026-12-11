@@ -1,10 +1,14 @@
 {
   "name": "SSBuildPro",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/takeoff.test.js",
+    "build": "node scripts/build-html.js",
+    "test": "node --test tests/*.test.js",
     "start": "python3 -m http.server 8080"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }
