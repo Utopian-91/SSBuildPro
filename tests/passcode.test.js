@@ -12,7 +12,7 @@ import {
   readCookie,
   signPasscode,
   timingSafeEqual,
-} from "../netlify/edge-functions/gate.js";
+} from "../netlify/lib/gate.js";
 
 const root = join(import.meta.dirname, "..");
 
@@ -143,13 +143,15 @@ test("missing passcode fails closed and never serves the app", async () => {
 
 test("passcode page has no external URLs and the repo has no secret", () => {
   const edge = readFileSync(join(root, "netlify/edge-functions/passcode.ts"), "utf8");
-  const gate = readFileSync(join(root, "netlify/edge-functions/gate.js"), "utf8");
+  const gate = readFileSync(join(root, "netlify/lib/gate.js"), "utf8");
   const toml = readFileSync(join(root, "netlify.toml"), "utf8");
   assert.match(edge, /Netlify\.env\.get\(\s*"SSBP_PASSCODE"\s*\)/);
   assert.match(edge, /path:\s*"\/\*"/);
+  assert.match(edge, /from\s+"\.\.\/lib\/gate\.js"/);
   assert.match(toml, /command\s*=\s*"npm run build"/);
   assert.match(toml, /publish\s*=\s*"site"/);
-  assert.match(toml, /directory\s*=\s*"netlify\/edge-functions"/);
+  assert.match(toml, /edge_functions\s*=\s*"netlify\/edge-functions"/);
+  assert.doesNotMatch(toml, /\[edge_functions\]/);
   assert.doesNotMatch(toml, /SSBP_PASSCODE\s*=/);
   assert.doesNotMatch(`${edge}\n${gate}\n${toml}`, /SSBP_PASSCODE\s*=\s*["']/);
   assert.doesNotMatch(gate, /https?:\/\//);

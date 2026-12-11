@@ -1,4 +1,4 @@
-import { handleRequest } from "./gate.js";
+import { handleRequest } from "../lib/gate.js";
 
 declare const Netlify: {
   env: {

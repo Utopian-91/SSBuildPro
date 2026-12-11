@@ -11,6 +11,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - Hosted Netlify copies ask for a passcode before serving the app. The code is the `SSBP_PASSCODE` environment variable in Netlify, not a value in the repo. A missing variable fails closed. The downloaded `release/SSBuildPro.html` file is not gated.
 
+### Fixed
+
+- Netlify deploy: the edge-function directory is `edge_functions` under `[build]`, and the passcode helper lives in `netlify/lib/` so Netlify does not treat it as a function.
+
 ## 0.3.0 - 2026-12-11
 
 ### Added
