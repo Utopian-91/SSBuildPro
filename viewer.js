@@ -677,11 +677,12 @@ export function createViewer(canvas) {
     const span = Math.max(b.lengthFt, b.widthFt);
     state.view = view;
     if (view === "iso" || view === "xray") {
-      camera.position.set(span * 0.72, b.eaveFt + 20, span * 0.78);
-      controls.target.set(0, b.eaveFt * 0.42, 0);
+      camera.position.set(span * 0.78, Math.max(b.eaveFt + 16, b.peakFt + 6), span * 0.86);
+      controls.target.set(0, b.eaveFt * 0.35 + Math.max(0, b.peakFt - b.eaveFt) * 0.35, 0);
     } else if (view === "gable") {
-      camera.position.set(0, b.eaveFt * 0.55, b.lengthFt * 0.5 + span * 0.42);
-      controls.target.set(0, b.eaveFt * 0.55, 0);
+      const back = b.lengthFt * 0.5 + Math.max(span * 0.55, b.peakFt * 0.85);
+      camera.position.set(0, b.peakFt * 0.42, back);
+      controls.target.set(0, b.peakFt * 0.4, 0);
     } else if (view === "eave") {
       camera.position.set(b.halfW + 8, b.eaveFt + 0.2, 13);
       controls.target.set(b.halfW - 2.4, b.eaveFt + 0.35, 0);

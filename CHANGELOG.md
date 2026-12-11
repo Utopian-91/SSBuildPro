@@ -5,6 +5,13 @@ All notable changes to SSBuildPro are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.5.2 - 2026-12-11
+
+### Added
+
+- A 10:12 roof pitch. Member sizes are copies of the 2:12 frame and are marked not confirmed, the same way 4:12 is.
+- Building width can be as narrow as 12 ft.
+
 ## 0.5.1 - 2026-12-11
 
 ### Changed

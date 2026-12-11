@@ -6,13 +6,13 @@
  * both read it. Geometry rules (bay count, purlin count, girt count) are
  * implemented in takeoff.js and documented next to the numbers they use.
  *
- * Only 2:12 was taken from a frame drawing. 4:12 reuses those sizes on
- * purpose and is flagged unverified until a 4:12 drawing exists.
+ * Only 2:12 was taken from a frame drawing. 4:12 and 10:12 reuse those
+ * sizes on purpose and are flagged unverified until a drawing exists.
  */
 
 export const APP = {
   name: "SSBuildPro",
-  version: "0.5.1",
+  version: "0.5.2",
 };
 
 /** Slider limits and the building the viewer opens on. */
@@ -30,7 +30,7 @@ export const DEFAULTS = {
 };
 
 export const LIMITS = {
-  width: { min: 20, max: 60, step: 2 },
+  width: { min: 12, max: 60, step: 2 },
   length: { min: 12, max: 120, step: 1 },
   eave: { min: 10, max: 24, step: 0.5 },
   overhang: { min: 0, max: 2, step: 0.5 },
@@ -38,7 +38,7 @@ export const LIMITS = {
 
 /**
  * Member sizes read from the 2:12 typical frame.
- * 4:12 copies this object and marks it unverified.
+ * 4:12 and 10:12 copy this object and mark it unverified.
  */
 const MEMBERS_2_12 = {
   pipe: {
@@ -225,9 +225,21 @@ export const PITCHES = {
     placeholderNote:
       "4:12 member sizes are copies of the 2:12 sizes. Pitch geometry (the steeper roof) is real; the sizes are not confirmed.",
   },
+
+  "10:12": {
+    id: "10:12",
+    rise: 10,
+    run: 12,
+    verified: false,
+    status: "unverified, awaiting drawing",
+    badge: "10:12 specs unverified",
+    members: MEMBERS_2_12,
+    placeholderNote:
+      "10:12 member sizes are copies of the 2:12 sizes. Pitch geometry (the steeper roof) is real; the sizes are not confirmed.",
+  },
 };
 
-export const PITCH_ORDER = ["2:12", "4:12"];
+export const PITCH_ORDER = ["2:12", "4:12", "10:12"];
 
 import { PROFILES } from "./src/catalog.js";
 

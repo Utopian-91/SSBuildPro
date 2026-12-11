@@ -1,4 +1,4 @@
-import { APP, DEFAULTS, QUANTITY_NOTES } from "./specs.js";
+import { APP, DEFAULTS, LIMITS, QUANTITY_NOTES } from "./specs.js";
 import { formatFeet, rowsToCsv, rowsToText, sheetingRows, structureRows, summaryLine } from "./takeoff.js";
 import { SHEETS, buildAllSheets, buildSheet, sheetToSvg } from "./drawings.js";
 import { toDxf } from "./dxf.js";
@@ -7,10 +7,10 @@ import { createViewer } from "./viewer.js";
 
 const params = new URLSearchParams(location.search);
 const state = {
-  widthFt: numberParam("width", DEFAULTS.widthFt),
-  lengthFt: numberParam("length", DEFAULTS.lengthFt),
-  eaveFt: numberParam("eave", DEFAULTS.eaveFt),
-  overhangFt: numberParam("overhang", DEFAULTS.overhangFt),
+  widthFt: clamp(numberParam("width", DEFAULTS.widthFt), LIMITS.width),
+  lengthFt: clamp(numberParam("length", DEFAULTS.lengthFt), LIMITS.length),
+  eaveFt: clamp(numberParam("eave", DEFAULTS.eaveFt), LIMITS.eave),
+  overhangFt: clamp(numberParam("overhang", DEFAULTS.overhangFt), LIMITS.overhang),
   pitchId: pitchParam(params.get("pitch")),
   roofProfileId: params.get("roofProfile") || (params.get("profile") === "seam" || params.get("profile") === "snap" ? "seam" : "rib"),
   wallProfileId: params.get("wallProfile") || "rib",
@@ -881,8 +881,12 @@ function numberParam(name, fallback) {
   return Number.isFinite(value) ? value : fallback;
 }
 function pitchParam(value) {
+  if (value === "10" || value === "10:12") return "10:12";
   if (value === "4" || value === "4:12") return "4:12";
   return "2:12";
+}
+function clamp(value, limit) {
+  return Math.min(limit.max, Math.max(limit.min, value));
 }
 function trimNum(value) {
   return Number.isInteger(value) ? String(value) : String(value);

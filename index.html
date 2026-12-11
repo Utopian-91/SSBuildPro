@@ -22,7 +22,7 @@
   <header class="brand-bar">
     <div>
       <div class="brand-logo">SSBuildPro</div>
-      <div class="brand-sub">Frame, sheeting, cut lists, and drawings · 0.5.1</div>
+      <div class="brand-sub">Frame, sheeting, cut lists, and drawings · 0.5.2</div>
       <p id="session-line" class="session-line" hidden>
         <span id="session-label"></span>
         <button type="button" id="sign-out">Sign out</button>
@@ -102,7 +102,7 @@
 
       <div class="control-row">
         <div class="control-header"><span>Width (frame span)</span><span class="control-val" id="val-width">24'</span></div>
-        <input type="range" id="ctrl-width" min="20" max="60" step="2" value="24" />
+        <input type="range" id="ctrl-width" min="12" max="60" step="2" value="24" />
       </div>
       <div class="control-row">
         <div class="control-header"><span>Length</span><span class="control-val" id="val-length">65'</span></div>
@@ -124,6 +124,7 @@
       <div class="seg-group" id="pitch-group">
         <button class="seg-btn active" type="button" data-pitch="2:12">2:12<small>From the frame drawing</small></button>
         <button class="seg-btn" type="button" data-pitch="4:12">4:12<small>Sizes not confirmed</small></button>
+        <button class="seg-btn" type="button" data-pitch="10:12">10:12<small>Sizes not confirmed</small></button>
       </div>
       <p class="readout" id="pitch-readout"></p>
       <p class="readout" id="pitch-panel-note" hidden></p>

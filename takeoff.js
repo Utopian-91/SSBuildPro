@@ -389,7 +389,7 @@ export function computeBuilding(input = {}) {
   const rows = [];
   const unverifiedNote = pitch.verified
     ? ""
-    : "4:12 size is unverified — 2:12 placeholder.";
+    : `${pitch.id} size is unverified — 2:12 placeholder.`;
 
   const legs = frames * 2;
   pushRow(rows, {

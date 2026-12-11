@@ -48,7 +48,7 @@ All member sizes and the pitch table are in [`specs.js`](specs.js). Panel profil
 - `2:12` is the verified frame. Confirmed heights on a 24 ft span: 17'-0" at the top of the straight pipe, 18'-6" at the eave, 20'-6" at the peak.
 - Purlins are confirmed at 2'-6" on center. Truss webs are confirmed at 24" maximum along the chord. The four rows of 4-1/2" horizontal bracing are the wall girts.
 - The 12" sleeve at each end of a bent eave tube is provisional.
-- `4:12` reuses the 2:12 sizes and is marked `unverified, awaiting drawing`. Choosing it shows a **4:12 specs unverified** badge.
+- `4:12` and `10:12` reuse the 2:12 sizes and are marked `unverified, awaiting drawing`. Choosing either one shows a specs-unverified badge and the pitch button says sizes are not confirmed.
 
 Quantity rules live in [`takeoff.js`](takeoff.js). The 3D view and the 2D sheets both draw that model.
 
@@ -68,9 +68,9 @@ The files were saved from the jsDelivr copy of the `three@0.170.0` package. Vend
 
 ## What you can change
 
-Width, length, eave height, overhang, pitch (2:12 or 4:12), roof and wall panel profiles, finish, panel gauge (29ga or 26ga), colors, and extra doors. Main frames are spaced evenly and never more than 12 ft apart (`ceil(length / 12)` bays). A 65 ft building is 6 bays at 10'-10".
+Width (12 ft to 60 ft), length, eave height, overhang, pitch (2:12, 4:12, or 10:12), roof and wall panel profiles, finish, panel gauge (29ga or 26ga), colors, and extra doors. Main frames are spaced evenly and never more than 12 ft apart (`ceil(length / 12)` bays). A 65 ft building is 6 bays at 10'-10".
 
-URL parameters: `view` (`iso`, `xray`, `gable`, `eave`, `top`), `xray=1`, `pitch=4`, `cutlist=1`, `mode=2d`, `sheet` (`plan`, `sidewall-left`, `sidewall-right`, `endwall-front`, `endwall-rear`, `frame`), `gauge=26`, `width`, `length`, `eave`, `overhang`, `doors=1`.
+URL parameters: `view` (`iso`, `xray`, `gable`, `eave`, `top`, `roof`, `panel`), `xray=1`, `pitch` (`2`, `4`, `10`, or `2:12`, `4:12`, `10:12`), `cutlist=1`, `mode=2d`, `sheet` (`plan`, `sidewall-left`, `sidewall-right`, `endwall-front`, `endwall-rear`, `frame`), `gauge=26`, `width`, `length`, `eave`, `overhang`, `doors=1`.
 
 ## Tests
 

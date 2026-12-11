@@ -12,9 +12,11 @@ import {
   formatFeet,
   girtLayout,
   purlinLayout,
+  rowsToCsv,
   sheetingRows,
   slopeLengthFt,
   structureRows,
+  summaryLine,
 } from "../takeoff.js";
 
 const root = join(import.meta.dirname, "..");
@@ -155,6 +157,91 @@ test("4:12 reuses 2:12 member sizes and is marked unverified", () => {
   assert.match(row(b, "Main column pipe").note, /unverified/i);
   // Steeper slope is longer, so the purlin count can rise. Spacing still holds.
   assertGaps(b.slopeFt, b.purlins.positionsFt, 2.5);
+});
+
+test("10:12 reuses 2:12 member sizes and is marked unverified", () => {
+  assert.equal(PITCHES["10:12"].rise, 10);
+  assert.equal(PITCHES["10:12"].run, 12);
+  assert.equal(PITCHES["10:12"].verified, false);
+  assert.match(PITCHES["10:12"].status, /unverified/i);
+  assert.equal(PITCHES["10:12"].badge, "10:12 specs unverified");
+  assert.equal(PITCHES["10:12"].members.pipe.odIn, PITCHES["2:12"].members.pipe.odIn);
+
+  const b = computeBuilding({
+    widthFt: 24,
+    lengthFt: 65,
+    eaveFt: 18.5,
+    overhangFt: 1,
+    pitchId: "10:12",
+  });
+  assert.equal(b.peakFt, 18.5 + 12 * (10 / 12));
+  assert.equal(b.slopeFt, slopeLengthFt(24, 10, 12));
+  assert.ok(b.slopeFt > slopeLengthFt(24, 4, 12));
+  assert.equal(b.verified, false);
+  assert.equal(b.badge, "10:12 specs unverified");
+  assert.ok(b.webPanelFt <= 2 + 1e-9);
+  assertGaps(b.slopeFt, b.purlins.positionsFt, 2.5);
+  assert.match(row(b, "Main column pipe").note, /10:12 size is unverified/i);
+  assert.match(summaryLine(b), /10:12 \(unverified\)/);
+  const sheets = sheetingRows(b);
+  for (const name of ["Ridge cap", "Eave trim", "Gable rake trim", "Roof panel, both slopes"]) {
+    assert.ok(sheets.some((item) => item.name === name), name);
+  }
+  assert.match(rowsToCsv(structureRows(b)), /10:12 size is unverified/);
+  assert.match(rowsToCsv(sheets), /Ridge cap/);
+
+  for (const id of ["plan", "sidewall-right", "endwall-front", "frame"]) {
+    const sheet = buildSheet(b, id, { date: "2026-12-11" });
+    assert.equal(sheet.width, 17);
+    assert.equal(sheet.height, 11);
+    for (const entity of sheet.entities) {
+      const points = entity.type === "line"
+        ? [[entity.x1, entity.y1], [entity.x2, entity.y2]]
+        : entity.type === "text"
+          ? [[entity.x, entity.y]]
+          : entity.samples;
+      for (const [x, y] of points) {
+        assert.ok(x >= -0.05 && x <= 17.05, `${id} x ${x}`);
+        assert.ok(y >= -0.05 && y <= 11.05, `${id} y ${y}`);
+      }
+    }
+    const svg = sheetToSvg(sheet);
+    assert.equal(svg.includes("NaN"), false);
+    assert.match(svg, /10:12/);
+  }
+});
+
+test("a 12 ft wide building works at 2:12, 4:12, and 10:12", () => {
+  for (const pitchId of ["2:12", "4:12", "10:12"]) {
+    const b = computeBuilding({
+      widthFt: 12,
+      lengthFt: 36,
+      eaveFt: 18.5,
+      overhangFt: 1,
+      pitchId,
+    });
+    const rise = Number(pitchId.split(":")[0]);
+    assert.equal(b.widthFt, 12);
+    assert.equal(b.peakFt, 18.5 + 6 * (rise / 12));
+    assert.equal(b.slopeFt, slopeLengthFt(12, rise, 12));
+    assert.ok(b.webPanelFt <= 2 + 1e-9);
+    assertGaps(b.slopeFt, b.purlins.positionsFt, 2.5);
+    const front = b.openings.find((opening) => opening.wall === "front");
+    assert.ok(front.widthFt <= b.widthFt - 2);
+    assert.ok(front.centerFt - front.widthFt / 2 >= -b.halfW);
+    assert.ok(front.centerFt + front.widthFt / 2 <= b.halfW);
+    for (const opening of b.openings) {
+      assert.ok(opening.widthFt > 0);
+      assert.ok(opening.heightFt > 0);
+      assert.ok(opening.heightFt < b.eaveFt);
+    }
+    assert.ok(sheetingRows(b).some((item) => item.name.startsWith("Roof panel")));
+    assert.ok(sheetingRows(b).some((item) => item.name === "Gable rake trim"));
+    const end = buildSheet(b, "endwall-front", { date: "2026-12-11" });
+    const svg = sheetToSvg(end);
+    assert.equal(svg.includes("NaN"), false);
+    assert.match(svg, new RegExp(pitchId.replace(":", "\\:")));
+  }
 });
 
 test("panel profiles use the catalog coverage widths", () => {

@@ -125,6 +125,7 @@ select {
 }
 
 .seg-group { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#pitch-group { grid-template-columns: 1fr 1fr 1fr; }
 .seg-group[hidden] { display: none; }
 .door-size { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 8px; }
 .door-size[hidden] { display: none; }
