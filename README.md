@@ -6,7 +6,7 @@ Download [`release/SSBuildPro.html`](release/SSBuildPro.html) and double-click i
 
 On a phone, the model fills the screen. The building size and live takeoff sit on a handle at the bottom; tap or swipe it to open settings. One finger orbits the model, a pinch zooms, and two fingers pan. Drawings fit the width of the screen and pinch to zoom. The same gestures work in the downloaded file.
 
-SSBuildPro is a static configurator for a small steel building: the 3D frame, a structure list, a sheeting and trim list, and 2D shop drawings. Version 0.4.0.
+SSBuildPro is a static configurator for a small steel building: the 3D frame, a structure list, a sheeting and trim list, and 2D shop drawings. Version 0.5.0.
 
 The frame is a round-pipe building. Each main leg is four 2-1/2" OD x 11ga pipes ganged into a column about 10" deep, on an 8" x 7-1/2" base plate. The roof is a 10" truss with a rounded eave, where bent tubes sleeve into the column pipes and the chords. Only the 2:12 pitch is taken from a frame drawing. 4:12 is offered with those same member sizes marked unverified.
 
@@ -32,7 +32,7 @@ The Netlify site asks for a location code. Set `SSBP_USERS` in the site's Netlif
 
 A correct code sets an HttpOnly cookie for about 30 days. The cookie is signed with `SSBP_COOKIE_KEY` when that variable is set, and otherwise with the text of `SSBP_USERS`, so editing the list signs everyone out. Removing one code locks that location out on the next request even if the signing key stays the same. The old `SSBP_PASSCODE` variable is no longer used.
 
-Signed-in people can use Send to Skylar. That posts the building to the Netlify Form named `send-to-skylar`. In the Netlify UI, turn on form detection if it is off, and add an email notification on that form if you want mail when a shop sends a building. The downloaded file has no login; Send there says it is only on the web version.
+Signed-in people can use Send to Skylar. That posts the building to the Netlify Form named `send-to-skylar`. In the Netlify UI, turn on form detection if it is off. The function in `netlify/functions/` emails that submission when `RESEND_API_KEY` and `SSBP_NOTIFY_TO` are set on the site (Functions scope). Leave both unset and the form is still saved; nothing in the repo is a key or a recipient. The downloaded file has no login; Send there says it is only on the web version.
 
 ```bash
 npm install
@@ -43,7 +43,7 @@ A later Android wrapper can load this same folder in a WebView. Keep serving the
 
 ## Where the specs live
 
-All member sizes and the pitch table are in [`specs.js`](specs.js).
+All member sizes and the pitch table are in [`specs.js`](specs.js). Panel profiles, colors, doors, and trim names are in [`src/catalog.js`](src/catalog.js). On-screen colors are approximate. Standing Seam coverage and seam height are marked unconfirmed. A Rib Panel roof at 2:12 shows that the manufacturer recommends 3:12 minimum; 2:12 stays selectable.
 
 - `2:12` is the verified frame. Confirmed heights on a 24 ft span: 17'-0" at the top of the straight pipe, 18'-6" at the eave, 20'-6" at the peak.
 - Purlins are confirmed at 2'-6" on center. Truss webs are confirmed at 24" maximum along the chord. The four rows of 4-1/2" horizontal bracing are the wall girts.
@@ -68,7 +68,7 @@ The files were saved from the jsDelivr copy of the `three@0.170.0` package. Vend
 
 ## What you can change
 
-Width, length, eave height, overhang, pitch (2:12 or 4:12), panel profile, panel gauge (29ga or 26ga), and colors. Main frames are spaced evenly and never more than 12 ft apart (`ceil(length / 12)` bays). A 65 ft building is 6 bays at 10'-10".
+Width, length, eave height, overhang, pitch (2:12 or 4:12), roof and wall panel profiles, finish, panel gauge (29ga or 26ga), colors, and extra doors. Main frames are spaced evenly and never more than 12 ft apart (`ceil(length / 12)` bays). A 65 ft building is 6 bays at 10'-10".
 
 URL parameters: `view` (`iso`, `xray`, `gable`, `eave`, `top`), `xray=1`, `pitch=4`, `cutlist=1`, `mode=2d`, `sheet` (`plan`, `sidewall-left`, `sidewall-right`, `endwall-front`, `endwall-rear`, `frame`), `gauge=26`, `width`, `length`, `eave`, `overhang`, `doors=1`.
 

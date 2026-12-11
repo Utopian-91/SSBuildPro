@@ -12,7 +12,7 @@
 
 export const APP = {
   name: "SSBuildPro",
-  version: "0.4.0",
+  version: "0.5.0",
 };
 
 /** Slider limits and the building the viewer opens on. */
@@ -229,27 +229,20 @@ export const PITCHES = {
 
 export const PITCH_ORDER = ["2:12", "4:12"];
 
+import { PROFILES } from "./src/catalog.js";
+
 /**
- * Sheeting. 29ga is the default. 26ga is the other offered gauge.
- * Coverage widths are the two panel profiles. Trim stock is 10'-6" sticks
+ * Sheeting. Coverage comes from the catalog. Trim stock is 10'-6" sticks
  * with a 6" lap (10'-0" net).
  */
 export const SHEATHING = {
   defaultGauge: 29,
   gauges: [29, 26],
   profiles: {
-    rib: {
-      id: "rib",
-      name: "38-inch ribbed panel (36-inch coverage)",
-      sheetWidthIn: 38,
-      coverageIn: 36,
-    },
-    snap: {
-      id: "snap",
-      name: "16-inch snap-lock concealed seam",
-      sheetWidthIn: 16,
-      coverageIn: 16,
-    },
+    rib: PROFILES.rib,
+    seam: PROFILES.seam,
+    snap: PROFILES.seam,
+    batten: PROFILES.batten,
   },
   trim: {
     stockFt: 10.5,

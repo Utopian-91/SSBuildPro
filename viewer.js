@@ -9,6 +9,7 @@ import {
   postZ,
   roofInsideOffset,
 } from "./envelope.js";
+import { colorHex as catalogHex } from "./src/catalog.js";
 import { computeBuilding } from "./takeoff.js";
 
 const PIPE_COLOR = 0xd5dde6;
@@ -394,10 +395,14 @@ export function createViewer(canvas) {
     const shell = new THREE.Group();
     shell.name = "shell";
     root.add(shell);
-    const wallMat = makeSheetMaterial(b.input.wallColor, b.lengthFt / (b.profile.coverageIn / 12), 1, false);
+    const wallProfile = b.wallProfile || b.profile;
+    const roofProfile = b.roofProfile || b.profile;
+    const wallMat = makeSheetMaterial(wallProfile, b.input.wallFinish, b.input.wallColor, b.lengthFt / (wallProfile.coverageIn / 12), 1, false);
     const roofMat = makeSheetMaterial(
+      roofProfile,
+      b.input.roofFinish,
       b.input.roofColor,
-      (b.lengthFt + b.overhangFt * 2) / (b.profile.coverageIn / 12),
+      (b.lengthFt + b.overhangFt * 2) / (roofProfile.coverageIn / 12),
       1,
       true,
     );
@@ -409,59 +414,59 @@ export function createViewer(canvas) {
     shellMaterials.push(wallMat, roofMat, trimMat);
 
     const thick = SHEET_THICK;
-    const wallX = (sign) => sign * (b.halfW + thick / 2);
-    const sideDoors = b.openings.filter((o) => o.wall === "right").sort((a, c) => a.centerFt - c.centerFt);
+    addSideWall(shell, b, wallMat, 1);
+    addSideWall(shell, b, wallMat, -1);
 
-    const left = new THREE.Mesh(new THREE.BoxGeometry(thick, b.eaveFt, b.lengthFt), wallMat);
-    left.position.set(wallX(-1), b.eaveFt / 2, 0);
-    left.castShadow = true;
-    left.receiveShadow = true;
-    shell.add(left);
+    addGable(shell, b, wallMat, trimMat, 1, true);
+    addGable(shell, b, wallMat, trimMat, -1, false);
+    addRoof(shell, b, roofMat, trimMat);
+    addTrim(shell, b, trimMat);
+  }
 
+  function addSideWall(shell, b, wallMat, sign) {
+    const thick = SHEET_THICK;
+    const wall = sign > 0 ? "right" : "left";
+    const x = sign * (b.halfW + thick / 2);
+    const doors = b.openings.filter((o) => o.wall === wall).sort((a, c) => a.centerFt - c.centerFt);
     let cursor = -b.lengthFt / 2;
-    for (const door of sideDoors) {
+    for (const door of doors) {
       const d0 = door.centerFt - door.widthFt / 2;
       const d1 = door.centerFt + door.widthFt / 2;
       if (d0 - cursor > 0.2) {
         const pier = new THREE.Mesh(new THREE.BoxGeometry(thick, b.eaveFt, d0 - cursor), wallMat);
-        pier.position.set(wallX(1), b.eaveFt / 2, cursor + (d0 - cursor) / 2);
+        pier.position.set(x, b.eaveFt / 2, cursor + (d0 - cursor) / 2);
         pier.castShadow = true;
         pier.receiveShadow = true;
-        pier.userData.cutaway = true;
+        pier.userData.cutaway = sign > 0;
         shell.add(pier);
       }
       const hdrH = b.eaveFt - door.heightFt;
       if (hdrH > 0.15) {
         const hdr = new THREE.Mesh(new THREE.BoxGeometry(thick, hdrH, door.widthFt), wallMat);
-        hdr.position.set(wallX(1), door.heightFt + hdrH / 2, door.centerFt);
-        hdr.userData.cutaway = true;
+        hdr.position.set(x, door.heightFt + hdrH / 2, door.centerFt);
+        hdr.userData.cutaway = sign > 0;
         hdr.castShadow = true;
         shell.add(hdr);
       }
       addDoor(shell, {
-        x: b.halfW + 0.02,
+        x: sign * (b.halfW + 0.02),
         z: door.centerFt,
         width: door.widthFt,
         height: door.heightFt,
         axis: "z",
-        cutaway: true,
+        cutaway: sign > 0,
         animates: door.animates,
       });
       cursor = d1;
     }
     if (b.lengthFt / 2 - cursor > 0.2) {
       const pier = new THREE.Mesh(new THREE.BoxGeometry(thick, b.eaveFt, b.lengthFt / 2 - cursor), wallMat);
-      pier.position.set(wallX(1), b.eaveFt / 2, cursor + (b.lengthFt / 2 - cursor) / 2);
+      pier.position.set(x, b.eaveFt / 2, cursor + (b.lengthFt / 2 - cursor) / 2);
       pier.castShadow = true;
       pier.receiveShadow = true;
-      pier.userData.cutaway = true;
+      pier.userData.cutaway = sign > 0;
       shell.add(pier);
     }
-
-    addGable(shell, b, wallMat, trimMat, 1, true);
-    addGable(shell, b, wallMat, trimMat, -1, false);
-    addRoof(shell, b, roofMat, trimMat);
-    addTrim(shell, b, trimMat);
   }
 
   function addGable(shell, b, wallMat, trimMat, zSign, cutaway) {
@@ -473,6 +478,18 @@ export function createViewer(canvas) {
     shape.lineTo(0, b.peakFt + rise);
     shape.lineTo(-b.halfW, b.eaveFt + rise);
     shape.closePath();
+    const endDoors = b.openings.filter((o) => o.wall === (zSign > 0 ? "front" : "rear"));
+    for (const door of endDoors) {
+      const hole = new THREE.Path();
+      const x0 = door.centerFt - door.widthFt / 2;
+      const x1 = door.centerFt + door.widthFt / 2;
+      hole.moveTo(x0, 0.02);
+      hole.lineTo(x1, 0.02);
+      hole.lineTo(x1, door.heightFt);
+      hole.lineTo(x0, door.heightFt);
+      hole.closePath();
+      shape.holes.push(hole);
+    }
     const geo = new THREE.ExtrudeGeometry(shape, { depth: SHEET_THICK, bevelEnabled: false });
     const mesh = new THREE.Mesh(geo, wallMat);
     const z = zSign * (b.lengthFt / 2);
@@ -482,28 +499,27 @@ export function createViewer(canvas) {
     mesh.userData.cutaway = cutaway;
     shell.add(mesh);
 
-    const door = b.openings.find((o) => o.wall === (zSign > 0 ? "front" : "rear"));
-    if (!door) return;
-    addDoor(shell, {
-      x: door.centerFt,
-      z: zSign * (b.lengthFt / 2 + 0.12),
-      width: door.widthFt,
-      height: door.heightFt,
-      axis: "x",
-      cutaway,
-      animates: door.animates,
-    });
-    const jambW = 0.18;
-    const jambMat = trimMat;
-    for (const edge of [-1, 1]) {
-      const jamb = new THREE.Mesh(new THREE.BoxGeometry(jambW, door.heightFt, 0.16), jambMat);
-      jamb.position.set(
-        door.centerFt + edge * (door.widthFt / 2),
-        door.heightFt / 2,
-        zSign * (b.lengthFt / 2 + 0.08),
-      );
-      jamb.userData.cutaway = cutaway;
-      shell.add(jamb);
+    for (const door of endDoors) {
+      addDoor(shell, {
+        x: door.centerFt,
+        z: zSign * (b.lengthFt / 2 + 0.12),
+        width: door.widthFt,
+        height: door.heightFt,
+        axis: "x",
+        cutaway,
+        animates: door.animates,
+      });
+      const jambW = 0.18;
+      for (const edge of [-1, 1]) {
+        const jamb = new THREE.Mesh(new THREE.BoxGeometry(jambW, door.heightFt, 0.16), trimMat);
+        jamb.position.set(
+          door.centerFt + edge * (door.widthFt / 2),
+          door.heightFt / 2,
+          zSign * (b.lengthFt / 2 + 0.08),
+        );
+        jamb.userData.cutaway = cutaway;
+        shell.add(jamb);
+      }
     }
   }
 
@@ -642,6 +658,9 @@ export function createViewer(canvas) {
     } else if (view === "eave") {
       camera.position.set(b.halfW + 8, b.eaveFt + 0.2, 13);
       controls.target.set(b.halfW - 2.4, b.eaveFt + 0.35, 0);
+    } else if (view === "panel") {
+      camera.position.set(b.halfW + 3.4, b.eaveFt * 0.62, 1.2);
+      controls.target.set(b.halfW, b.eaveFt * 0.62, 0);
     } else if (view === "top") {
       camera.position.set(0.2, span * 1.05, 0.2);
       controls.target.set(0, 0, 0);
@@ -699,60 +718,88 @@ export function createViewer(canvas) {
   };
 }
 
-const COLORS = [
-  { name: "Polar White", hex: "#f4f6f7" },
-  { name: "Ivory", hex: "#efe8d8" },
-  { name: "Light Stone", hex: "#d7cfc2" },
-  { name: "Tan", hex: "#c1ab8e" },
-  { name: "Clay", hex: "#968b7c" },
-  { name: "Light Gray", hex: "#a8b0b5" },
-  { name: "Charcoal", hex: "#3b4248" },
-  { name: "Antique Bronze", hex: "#473c33" },
-  { name: "Brown", hex: "#593d2b" },
-  { name: "Black", hex: "#1c1f22" },
-  { name: "Bright Red", hex: "#c41e25" },
-  { name: "Barn Red", hex: "#7f1d1d" },
-  { name: "Burgundy", hex: "#5b1a26" },
-  { name: "Hawaiian Blue", hex: "#2b6cb0" },
-  { name: "Gallery Blue", hex: "#1e3a5f" },
-  { name: "Ivy Green", hex: "#224833" },
-  { name: "Galvalume", hex: "#b8c0c8" },
-];
-
 function colorHex(name) {
-  return (COLORS.find((c) => c.name === name) || COLORS[0]).hex;
+  return catalogHex(name);
 }
 
-function makeSheetMaterial(colorName, repeatX, repeatY, rotate90) {
-  const c = document.createElement("canvas");
-  c.width = 64;
-  c.height = 256;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, 64, 256);
-  ctx.fillStyle = "rgba(0,0,0,0.16)";
-  ctx.fillRect(0, 0, 3, 256);
-  ctx.fillStyle = "rgba(255,255,255,0.2)";
-  ctx.fillRect(3, 0, 2, 256);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  if (rotate90) {
-    tex.center.set(0.5, 0.5);
-    tex.rotation = Math.PI / 2;
-    tex.repeat.set(repeatY, repeatX);
-  } else {
-    tex.repeat.set(repeatX, Math.max(1, repeatY));
+function panelMaps(profile, finish) {
+  const width = 180;
+  const height = 32;
+  const color = document.createElement("canvas");
+  const normal = document.createElement("canvas");
+  color.width = normal.width = width;
+  color.height = normal.height = height;
+  const ctx = color.getContext("2d");
+  const nctx = normal.getContext("2d");
+  const heights = new Float32Array(width);
+  const id = profile?.id || "rib";
+  const span = id === "batten" ? 10 : id === "seam" ? 16 : 36;
+  for (let x = 0; x < width; x++) {
+    const inches = (x / width) * span;
+    let h = 0;
+    if (id === "batten") h = inches < 2 ? 1 : 0.05;
+    else if (id === "seam") h = inches < 0.55 || inches > span - 0.55 ? 1 : 0;
+    else {
+      const along = inches % 9;
+      const major = along < 0.4 || along > 8.6 ? 0.15 : along < 1.15 || along > 7.85 ? 0.85 : 0;
+      const minor = (Math.abs(along - 3.5) < 0.16 || Math.abs(along - 5.5) < 0.16) ? 0.32 : 0;
+      h = Math.max(major, minor);
+    }
+    if (finish === "crinkle") h += ((x * 13) % 5) / 28;
+    heights[x] = h;
   }
-  tex.anisotropy = 8;
+  const img = nctx.createImageData(width, height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const dx = (heights[(x + width - 1) % width] - heights[(x + 1) % width]) * 2;
+      const dz = 1;
+      const len = Math.hypot(dx, dz);
+      const i = (y * width + x) * 4;
+      img.data[i] = (dx / len * 0.5 + 0.5) * 255;
+      img.data[i + 1] = 128;
+      img.data[i + 2] = (dz / len * 0.5 + 0.5) * 255;
+      img.data[i + 3] = 255;
+    }
+  }
+  nctx.putImageData(img, 0, 0);
+  ctx.fillStyle = "#eee";
+  ctx.fillRect(0, 0, width, height);
+  for (let x = 0; x < width; x++) {
+    const shade = Math.round(230 - heights[x] * 80);
+    ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+    ctx.fillRect(x, 0, 1, height);
+  }
+  const map = new THREE.CanvasTexture(color);
+  const normalMap = new THREE.CanvasTexture(normal);
+  for (const tex of [map, normalMap]) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+  }
+  map.colorSpace = THREE.SRGBColorSpace;
+  return { map, normalMap };
+}
+
+function makeSheetMaterial(profile, finish, colorName, repeatX, repeatY, rotate90) {
+  const { map, normalMap } = panelMaps(profile, finish);
+  if (rotate90) {
+    map.center.set(0.5, 0.5);
+    normalMap.center.set(0.5, 0.5);
+    map.rotation = Math.PI / 2;
+    normalMap.rotation = Math.PI / 2;
+    map.repeat.set(repeatY, repeatX);
+    normalMap.repeat.set(repeatY, repeatX);
+  } else {
+    map.repeat.set(repeatX, Math.max(1, repeatY));
+    normalMap.repeat.set(repeatX, Math.max(1, repeatY));
+  }
+  const metal = colorName === "Galvalume" || colorName === "Copper Metallic";
   return new THREE.MeshStandardMaterial({
     color: colorHex(colorName),
-    map: tex,
-    roughness: colorName === "Galvalume" ? 0.34 : 0.45,
-    metalness: colorName === "Galvalume" ? 0.7 : 0.22,
+    map,
+    normalMap,
+    normalScale: new THREE.Vector2(finish === "crinkle" ? 0.55 : 1.15, finish === "crinkle" ? 0.55 : 1.15),
+    roughness: finish === "crinkle" ? 0.74 : metal ? 0.34 : 0.48,
+    metalness: metal ? 0.7 : 0.16,
     side: THREE.DoubleSide,
   });
 }
-
-export { COLORS };

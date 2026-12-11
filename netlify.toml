@@ -1,7 +1,9 @@
 # Static host for the phone-friendly app. `npm run build` fills `site/`.
 # No tokens or credentials belong in this file. Set SSBP_USERS in the
-# Netlify UI, not here.
+# Netlify UI, not here. Email uses RESEND_API_KEY and SSBP_NOTIFY_TO,
+# also set in the Netlify UI.
 [build]
   command = "npm run build"
   publish = "site"
   edge_functions = "netlify/edge-functions"
+  functions = "netlify/functions"

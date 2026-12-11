@@ -5,6 +5,16 @@ All notable changes to SSBuildPro are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.5.0 - 2026-12-11
+
+### Added
+
+- Roof, wall, and trim each have a panel profile, finish, and color. The catalog is `src/catalog.js`: Rib Panel (36 in coverage), Standing Seam (snap lock; coverage and seam height are still placeholders), and Board & Batten (walls only). Standing Seam and Board & Batten can be smooth or crinkle.
+- Doors from the product list can be added on any wall. They show in the 3D view and the 2D drawings, and they are line items on the sheeting list. A door that does not fit an open bay is reported instead of overlapping a post or another opening.
+- The sheeting list includes the trim a plain building needs, closure strips, door trim, and an estimated screw-bag count (one bag per 100 ft of panel). A roof run over 45 ft adds an end lap.
+- Choosing a Rib Panel roof at 2:12 shows a note that the manufacturer recommends 3:12 minimum. The 2:12 option stays available.
+- A Netlify function emails each `send-to-skylar` submission when `RESEND_API_KEY` and `SSBP_NOTIFY_TO` are set. If either is missing, the submission is still saved.
+
 ## 0.4.0 - 2026-12-11
 
 ### Added

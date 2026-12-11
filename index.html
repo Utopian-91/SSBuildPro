@@ -22,7 +22,7 @@
   <header class="brand-bar">
     <div>
       <div class="brand-logo">SSBuildPro</div>
-      <div class="brand-sub">Frame, sheeting, cut lists, and drawings · 0.4.0</div>
+      <div class="brand-sub">Frame, sheeting, cut lists, and drawings · 0.5.0</div>
       <p id="session-line" class="session-line" hidden>
         <span id="session-label"></span>
         <button type="button" id="sign-out">Sign out</button>
@@ -126,18 +126,33 @@
         <button class="seg-btn" type="button" data-pitch="4:12">4:12<small>Sizes not confirmed</small></button>
       </div>
       <p class="readout" id="pitch-readout"></p>
+      <p class="readout" id="pitch-panel-note" hidden></p>
 
       <div class="section-title">Panel gauge</div>
       <div class="seg-group" id="gauge-group">
         <button class="seg-btn active" type="button" data-gauge="29">29ga<small>Default</small></button>
         <button class="seg-btn" type="button" data-gauge="26">26ga<small>Heavier sheet</small></button>
       </div>
+      <p class="readout" id="gauge-note" hidden></p>
 
-      <div class="section-title">Panel profile</div>
-      <div class="seg-group" id="profile-group">
-        <button class="seg-btn active" type="button" data-profile="rib">38-inch ribbed<small>36-inch coverage</small></button>
-        <button class="seg-btn" type="button" data-profile="snap">16-inch snap-lock<small>Concealed seam</small></button>
+      <div class="section-title">Roof panel</div>
+      <div class="seg-group" id="roof-profile-group"></div>
+      <div class="seg-group" id="roof-finish-group" hidden></div>
+
+      <div class="section-title">Wall panel</div>
+      <div class="seg-group" id="wall-profile-group"></div>
+      <div class="seg-group" id="wall-finish-group" hidden></div>
+
+      <div class="section-title">Doors</div>
+      <select id="door-product"></select>
+      <div class="seg-group" id="door-wall-group">
+        <button class="seg-btn" type="button" data-door-wall="front">Front</button>
+        <button class="seg-btn" type="button" data-door-wall="rear">Rear</button>
+        <button class="seg-btn" type="button" data-door-wall="left">Left</button>
+        <button class="seg-btn" type="button" data-door-wall="right">Right</button>
       </div>
+      <button class="btn-secondary" type="button" id="add-door">Add door</button>
+      <p class="readout" id="door-note"></p>
 
       <div class="section-title">Panel color</div>
       <div class="swatch-tabs">
@@ -150,6 +165,7 @@
         <span id="active-color-target">Roof color</span>
         <strong id="active-color-name">Ivy Green</strong>
       </div>
+      <p class="readout" id="color-note">On-screen colors are approximate and may vary from the finished metal.</p>
 
       <div class="section-title">View</div>
       <label class="toggle-row">
@@ -203,10 +219,17 @@
         <input type="hidden" name="pitch" value="" />
         <input type="hidden" name="gauge" value="" />
         <input type="hidden" name="profile" value="" />
+        <input type="hidden" name="roof-profile" value="" />
+        <input type="hidden" name="wall-profile" value="" />
+        <input type="hidden" name="roof-finish" value="" />
+        <input type="hidden" name="wall-finish" value="" />
+        <input type="hidden" name="trim-finish" value="" />
         <input type="hidden" name="roof-color" value="" />
         <input type="hidden" name="wall-color" value="" />
         <input type="hidden" name="trim-color" value="" />
         <input type="hidden" name="doors" value="" />
+        <input type="hidden" name="door-list" value="" />
+        <input type="hidden" name="pitch-note" value="" />
         <input type="hidden" name="summary" value="" />
         <input type="hidden" name="structure-csv" value="" />
         <input type="hidden" name="sheeting-csv" value="" />

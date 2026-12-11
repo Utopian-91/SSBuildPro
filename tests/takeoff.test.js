@@ -157,12 +157,17 @@ test("4:12 reuses 2:12 member sizes and is marked unverified", () => {
   assertGaps(b.slopeFt, b.purlins.positionsFt, 2.5);
 });
 
-test("panel profiles use the generic coverage widths", () => {
+test("panel profiles use the catalog coverage widths", () => {
   assert.equal(SHEATHING.profiles.rib.coverageIn, 36);
   assert.equal(SHEATHING.profiles.rib.sheetWidthIn, 38);
-  assert.equal(SHEATHING.profiles.snap.coverageIn, 16);
-  assert.match(SHEATHING.profiles.rib.name, /38-inch ribbed panel/);
-  assert.match(SHEATHING.profiles.snap.name, /16-inch snap-lock concealed seam/);
+  assert.equal(SHEATHING.profiles.rib.ribSpacingIn, 9);
+  assert.equal(SHEATHING.profiles.batten.coverageIn, 10);
+  assert.equal(SHEATHING.profiles.seam.coverageIn, 16);
+  assert.equal(SHEATHING.profiles.seam.seamHeightIn, 1);
+  assert.equal(SHEATHING.profiles.seam.unconfirmed, true);
+  assert.equal(SHEATHING.profiles.snap.unconfirmed, true);
+  assert.match(SHEATHING.profiles.rib.name, /Rib Panel/);
+  assert.match(SHEATHING.profiles.seam.name, /Standing Seam/);
 });
 
 test("structure and sheeting lists partition every cut-list row", () => {
@@ -179,7 +184,9 @@ test("structure and sheeting lists partition every cut-list row", () => {
   assert.ok(structure.length > 0);
   assert.ok(sheeting.length > 0);
   assert.ok(structure.some((row) => row.name === "Structural fastener"));
-  assert.ok(sheeting.every((row) => row.section === "panel" || row.section === "trim"));
+  assert.ok(sheeting.every((row) => ["panel", "trim", "opening", "accessory"].includes(row.section)));
+  assert.ok(sheeting.some((row) => row.name === "Inside closure strip"));
+  assert.ok(sheeting.some((row) => row.name === "Panel screw bag"));
   assert.ok(structure.every((row) => row.section !== "panel" && row.section !== "trim"));
 });
 
@@ -190,8 +197,9 @@ test("panel gauge changes only sheeting and trim labels", () => {
   assert.equal(light.gauge, 29);
   assert.equal(heavy.gauge, 26);
   assert.deepEqual(structureRows(light), structureRows(heavy));
-  const lightSpecs = sheetingRows(light).map((row) => row.spec);
-  const heavySpecs = sheetingRows(heavy).map((row) => row.spec);
+  const labeled = (building) => sheetingRows(building).filter((row) => row.section !== "opening").map((row) => row.spec);
+  const lightSpecs = labeled(light);
+  const heavySpecs = labeled(heavy);
   assert.ok(lightSpecs.every((spec) => spec.includes("29ga")));
   assert.ok(heavySpecs.every((spec) => spec.includes("26ga")));
   assert.notDeepEqual(lightSpecs, heavySpecs);
@@ -246,6 +254,9 @@ test("source tree does not carry the removed product names", () => {
     /hopkinsville/i,
     /1-888-267-6782/,
     /888-267-6782/,
+    /1-800-458-3464/,
+    /270-886-7351/,
+    /old concord/i,
   ];
   const files = listSource(root);
   assert.ok(files.length >= 4);
@@ -255,6 +266,30 @@ test("source tree does not carry the removed product names", () => {
       assert.equal(pattern.test(text), false, `${file} matched ${pattern}`);
     }
   }
+});
+
+test("doors, board and batten coverage, closures, and roof laps follow the catalog", () => {
+  const base = { widthFt: 24, lengthFt: 65, eaveFt: 18.5, overhangFt: 1 };
+  const rib = computeBuilding({ ...base, pitchId: "2:12" });
+  assert.equal(rib.pitchNote, "Manufacturer recommends 3:12 minimum for this panel.");
+  assert.equal(computeBuilding({ ...base, pitchId: "4:12" }).pitchNote, "");
+  assert.equal(computeBuilding({ ...base, pitchId: "2:12", roofProfileId: "seam" }).pitchNote, "");
+  const added = computeBuilding({ ...base, extraOpenings: [{ sku: "HM", wall: "left" }] });
+  assert.deepEqual(added.doorConflicts, []);
+  assert.ok(sheetingRows(added).some((item) => item.section === "opening" && item.spec === "HM"));
+  assert.equal(computeBuilding({ ...base, extraOpenings: [{ sku: "NOPE", wall: "left" }] }).doorConflicts.length, 1);
+  const batten = computeBuilding({ ...base, wallProfileId: "batten" });
+  const ribLeft = sheetingRows(rib).find((item) => item.name === "Left eave wall panel");
+  const batLeft = sheetingRows(batten).find((item) => item.name === "Left eave wall panel");
+  assert.ok(batLeft.qty > ribLeft.qty);
+  assert.ok(sheetingRows(batten).some((item) => item.name === "Square base angle"));
+  const roofLen = 65 + 2;
+  const each = Math.ceil(roofLen / 3);
+  assert.equal(sheetingRows(rib).find((item) => item.name === "Inside closure strip").qty, each * 2);
+  assert.equal(sheetingRows(rib).find((item) => item.name === "Outside closure strip").qty, each);
+  const wide = { widthFt: 120, lengthFt: 40, eaveFt: 18.5, overhangFt: 1 };
+  assert.match(sheetingRows(computeBuilding({ ...wide, pitchId: "2:12" })).find((item) => item.name.startsWith("Roof panel")).note, /9 in/);
+  assert.match(sheetingRows(computeBuilding({ ...wide, pitchId: "4:12" })).find((item) => item.name.startsWith("Roof panel")).note, /6 in/);
 });
 
 function row(building, name) {

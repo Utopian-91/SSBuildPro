@@ -5,6 +5,18 @@
  * Lengths are decimal feet. Display them with formatFeet().
  */
 import {
+  BATTEN_TRIM,
+  CLOSURES,
+  FASTENER_GUIDE,
+  PANEL_MAX_FT,
+  RIB_PITCH_NOTE,
+  RIB_TRIM,
+  doorBySku,
+  endLapIn,
+  profileById,
+  profileFor,
+} from "./src/catalog.js";
+import {
   DEFAULTS,
   FRAME_SPACING,
   PITCHES,
@@ -182,7 +194,8 @@ function uniqueSorted(values, eps = 0.08) {
 }
 
 function pushRow(rows, row) {
-  const list = row.section === "panel" || row.section === "trim" ? "sheeting" : "structure";
+  const sheeting = row.section === "panel" || row.section === "trim" || row.section === "opening" || row.section === "accessory";
+  const list = sheeting ? "sheeting" : "structure";
   rows.push({
     totalFt: row.cutFt == null ? null : row.qty * row.cutFt,
     note: "",
@@ -197,6 +210,11 @@ export function structureRows(building) {
 
 export function sheetingRows(building) {
   return building.rows.filter((row) => row.list === "sheeting");
+}
+
+function listedGauge(profileId, gauge) {
+  const profile = profileById(profileId);
+  return profile.gauges.includes(gauge) ? gauge : profile.gauges[0];
 }
 
 function panelGauge(cfg) {
@@ -301,6 +319,12 @@ export function computeBuilding(input = {}) {
     baySpacingFt,
     door: m.door,
   });
+  const doorConflicts = [];
+  for (const extra of cfg.extraOpenings || []) {
+    const placed = placeOpening(openings, extra, { widthFt, lengthFt, bays, baySpacingFt, eaveFt });
+    if (placed.ok) openings.push(placed.opening);
+    else doorConflicts.push(placed.reason);
+  }
 
   const endWalls = ["front", "rear"].map((wall) => {
     const wallOpenings = openings.filter((o) => o.wall === wall);
@@ -332,7 +356,9 @@ export function computeBuilding(input = {}) {
 
   const headers = layoutHeaders({ openings, baySpacingFt, endWalls });
 
-  const profile = SHEATHING.profiles[cfg.profileId] || SHEATHING.profiles.rib;
+  const roofProfile = profileFor(cfg.roofProfileId || cfg.profileId, "roof");
+  const wallProfile = profileFor(cfg.wallProfileId || cfg.profileId, "wall");
+  const profile = roofProfile;
   const gauge = panelGauge(cfg);
   const sheet = layoutSheets({
     widthFt,
@@ -343,7 +369,9 @@ export function computeBuilding(input = {}) {
     overhangFt,
     theta,
     openings,
-    profile,
+    roofProfile,
+    wallProfile,
+    pitchRise: pitch.rise,
     roofColor: cfg.roofColor,
     wallColor: cfg.wallColor,
   });
@@ -355,6 +383,7 @@ export function computeBuilding(input = {}) {
     theta,
     openings,
     trimColor: cfg.trimColor,
+    wallProfile,
   });
 
   const rows = [];
@@ -606,7 +635,7 @@ export function computeBuilding(input = {}) {
       section: "panel",
       category: panel.category,
       name: panel.name,
-      spec: `${profile.name}, ${gauge}ga`,
+      spec: `${panel.profileName}, ${listedGauge(panel.profileId, gauge)}ga`,
       qty: panel.qty,
       cutFt: panel.cutFt,
       note: `${panel.color}. ${panel.note || ""}`.trim(),
@@ -624,6 +653,48 @@ export function computeBuilding(input = {}) {
       note: `${trim.color}. ${formatFeet(trim.netFt)} net run, ${SHEATHING.trim.stockLabel} stock with ${formatFeet(SHEATHING.trim.lapFt)} lap (${SHEATHING.trim.netPerStickFt}' net per stick).`,
     });
   }
+  for (const opening of openings) {
+    const product = doorBySku(opening.sku);
+    pushRow(rows, {
+      section: "opening",
+      category: "door",
+      name: product ? product.name : opening.kind === "walk" ? "Walk door" : "Door opening",
+      spec: product ? product.sku : `${formatFeet(opening.widthFt)} x ${formatFeet(opening.heightFt)}`,
+      qty: 1,
+      cutFt: null,
+      note: `${opening.wall} wall.`,
+    });
+  }
+  const roofLenFt = lengthFt + overhangFt * 2;
+  const closureEach = Math.max(1, Math.ceil(roofLenFt / 3 - 1e-9));
+  pushRow(rows, {
+    section: "trim",
+    category: "roof",
+    name: CLOSURES.inside.name,
+    spec: `${CLOSURES.inside.sku}, ${CLOSURES.inside.size}, ${gauge}ga`,
+    qty: closureEach * 2,
+    cutFt: null,
+    note: "Inside closures at both eaves, one per 36 in.",
+  });
+  pushRow(rows, {
+    section: "trim",
+    category: "roof",
+    name: CLOSURES.outside.name,
+    spec: `${CLOSURES.outside.sku}, ${CLOSURES.outside.size}, ${gauge}ga`,
+    qty: closureEach,
+    cutFt: null,
+    note: "Outside closures at the ridge, one per 36 in.",
+  });
+  const panelFeet = sheet.panels.reduce((sum, panel) => sum + panel.qty * panel.cutFt, 0);
+  pushRow(rows, {
+    section: "accessory",
+    category: "fastener",
+    name: "Panel screw bag",
+    spec: `About ${FASTENER_GUIDE.bagsPer100Ft} bag per 100 ft, ${gauge}ga`,
+    qty: Math.max(1, Math.ceil(panelFeet / 100)),
+    cutFt: null,
+    note: FASTENER_GUIDE.note,
+  });
 
   const roofSlopeFt = (halfW + overhangFt) / cosT;
   const roofRunFt = lengthFt + overhangFt * 2;
@@ -676,6 +747,10 @@ export function computeBuilding(input = {}) {
     girtSegments,
     headers,
     profile,
+    roofProfile,
+    wallProfile,
+    doorConflicts,
+    pitchNote: roofProfile.id === "rib" && pitch.rise < 3 ? RIB_PITCH_NOTE : "",
     gauge,
     rows,
     areas: {
@@ -932,68 +1007,51 @@ function layoutSheets({
   overhangFt,
   theta,
   openings,
-  profile,
+  roofProfile,
+  wallProfile,
+  pitchRise,
   roofColor,
   wallColor,
 }) {
-  const net = profile.coverageIn / 12;
+  const roofNet = roofProfile.coverageIn / 12;
+  const wallNet = wallProfile.coverageIn / 12;
   const panels = [];
-  const slopeFt = (widthFt / 2 + overhangFt) / Math.cos(theta);
+  let slopeFt = (widthFt / 2 + overhangFt) / Math.cos(theta);
   const roofLen = lengthFt + overhangFt * 2;
-  const perSide = Math.ceil(roofLen / net - 1e-9);
+  let roofNote = "Cut length is the slope from the ridge to the eave edge, including overhang.";
+  if (slopeFt > PANEL_MAX_FT) {
+    const lapFt = endLapIn(pitchRise) / 12;
+    slopeFt += lapFt;
+    roofNote = `Run is over ${PANEL_MAX_FT} ft, so one end lap of ${endLapIn(pitchRise)} in is added. Panels ship up to ${PANEL_MAX_FT} ft; under 36 ft is preferred. Cut tolerance is 1/8 in.`;
+  } else if (slopeFt > 36) {
+    roofNote = "Panels ship up to 45 ft; under 36 ft is preferred. Cut tolerance is 1/8 in.";
+  }
+  const perSide = Math.ceil(roofLen / roofNet - 1e-9);
   panels.push({
     category: "roof",
     name: "Roof panel, both slopes",
+    profileId: roofProfile.id,
+    profileName: roofProfile.name,
     qty: perSide * 2,
     cutFt: slopeFt,
     color: roofColor,
-    note: "Cut length is the slope from the ridge to the eave edge, including overhang.",
+    note: roofNote,
   });
 
   const sideDoors = openings.filter((o) => o.wall === "right");
-  const leftQty = Math.ceil(lengthFt / net - 1e-9);
-  panels.push({
-    category: "wall",
-    name: "Left eave wall panel",
-    qty: leftQty,
-    cutFt: eaveFt,
-    color: wallColor,
-    note: "Full height.",
-  });
+  const leftDoors = openings.filter((o) => o.wall === "left");
+  pushWallRun(panels, "Left eave wall panel", leftDoors, lengthFt, eaveFt, wallNet, wallProfile, wallColor);
+  pushWallRun(panels, "Right eave wall panel", sideDoors, lengthFt, eaveFt, wallNet, wallProfile, wallColor);
 
-  const doorWidthSum = sideDoors.reduce((s, d) => s + d.widthFt, 0);
-  const solid = Math.max(0, lengthFt - doorWidthSum);
-  if (solid > 0.2) {
-    panels.push({
-      category: "wall",
-      name: "Right eave wall panel",
-      qty: Math.ceil(solid / net - 1e-9),
-      cutFt: eaveFt,
-      color: wallColor,
-      note: "Full-height piers beside the side doors. Counted by coverage, not nested.",
-    });
-  }
-  for (const door of sideDoors) {
-    const hdr = eaveFt - door.heightFt;
-    if (hdr > 0.2) {
-      panels.push({
-        category: "wall",
-        name: `Side door header panel (${door.id})`,
-        qty: Math.ceil(door.widthFt / net - 1e-9),
-        cutFt: hdr,
-        color: wallColor,
-        note: `Above the ${formatFeet(door.widthFt)} x ${formatFeet(door.heightFt)} opening.`,
-      });
-    }
-  }
-
-  const halfPanels = Math.ceil((widthFt / 2) / net - 1e-9);
+  const halfPanels = Math.ceil((widthFt / 2) / wallNet - 1e-9);
   for (let i = 0; i < halfPanels; i++) {
-    const dist = Math.min(widthFt / 2, (i + 1) * net);
+    const dist = Math.min(widthFt / 2, (i + 1) * wallNet);
     const cutH = eaveFt + dist * pitchPerFt;
     panels.push({
       category: "wall",
       name: `Gable panel, step ${i + 1}`,
+      profileId: wallProfile.id,
+      profileName: wallProfile.name,
       qty: 4,
       cutFt: cutH,
       color: wallColor,
@@ -1001,34 +1059,154 @@ function layoutSheets({
     });
   }
 
-  return { panels, netFt: net };
+  return { panels, netFt: wallNet };
 }
 
-function layoutTrim({ widthFt, lengthFt, eaveFt, overhangFt, theta, openings, trimColor }) {
+function pushWallRun(panels, name, doors, lengthFt, eaveFt, wallNet, wallProfile, wallColor) {
+  if (doors.length === 0) {
+    panels.push({
+      category: "wall",
+      name,
+      profileId: wallProfile.id,
+      profileName: wallProfile.name,
+      qty: Math.ceil(lengthFt / wallNet - 1e-9),
+      cutFt: eaveFt,
+      color: wallColor,
+      note: "Full height.",
+    });
+    return;
+  }
+  const solid = Math.max(0, lengthFt - doors.reduce((sum, door) => sum + door.widthFt, 0));
+  if (solid > 0.2) {
+    panels.push({
+      category: "wall",
+      name,
+      profileId: wallProfile.id,
+      profileName: wallProfile.name,
+      qty: Math.ceil(solid / wallNet - 1e-9),
+      cutFt: eaveFt,
+      color: wallColor,
+      note: "Full-height piers beside the doors. Counted by coverage, not nested.",
+    });
+  }
+  for (const door of doors) {
+    const hdr = eaveFt - door.heightFt;
+    if (hdr > 0.2) {
+      panels.push({
+        category: "wall",
+        name: `Door header panel (${door.id})`,
+        profileId: wallProfile.id,
+        profileName: wallProfile.name,
+        qty: Math.ceil(door.widthFt / wallNet - 1e-9),
+        cutFt: hdr,
+        color: wallColor,
+        note: `Above the ${formatFeet(door.widthFt)} x ${formatFeet(door.heightFt)} opening.`,
+      });
+    }
+  }
+}
+
+function placeOpening(openings, extra, box) {
+  const product = doorBySku(extra.sku);
+  if (!product) return { ok: false, reason: "Unknown door." };
+  const wall = extra.wall;
+  if (!["front", "rear", "left", "right"].includes(wall)) return { ok: false, reason: "Pick a wall." };
+  const width = product.widthFt;
+  const height = Math.min(product.heightFt, box.eaveFt - 0.5);
+  if (height < 6) return { ok: false, reason: "The wall is too short for that door." };
+  const overlaps = (center) => openings.some((opening) => (
+    opening.wall === wall && Math.abs(opening.centerFt - center) < (opening.widthFt + width) / 2 + 0.25
+  ));
+  let center = null;
+  if (wall === "left" || wall === "right") {
+    if (width > box.baySpacingFt - 0.5) return { ok: false, reason: "That door is wider than the bay." };
+    const preferred = Number.isFinite(extra.centerFt) ? extra.centerFt : 0;
+    const preferredBay = Math.max(0, Math.min(box.bays - 1, Math.round((preferred + box.lengthFt / 2) / box.baySpacingFt - 0.5)));
+    const order = [...Array(box.bays).keys()].sort((a, b) => Math.abs(a - preferredBay) - Math.abs(b - preferredBay));
+    for (const bay of order) {
+      const candidate = -box.lengthFt / 2 + (bay + 0.5) * box.baySpacingFt;
+      if (!overlaps(candidate)) {
+        center = candidate;
+        break;
+      }
+    }
+    if (center == null) return { ok: false, reason: "That door overlaps another opening." };
+  } else {
+    const posts = [-box.widthFt / 6, box.widthFt / 6];
+    const hitsPost = (candidate) => {
+      const left = candidate - width / 2;
+      const right = candidate + width / 2;
+      return posts.some((x) => x > left + 0.15 && x < right - 0.15);
+    };
+    const edge = box.widthFt / 2 - width / 2 - 0.3;
+    const candidates = [extra.centerFt, 0, edge, -edge].filter((value) => Number.isFinite(value));
+    for (const candidate of candidates) {
+      const clamped = Math.max(-box.widthFt / 2 + width / 2, Math.min(box.widthFt / 2 - width / 2, candidate));
+      if (!overlaps(clamped) && !hitsPost(clamped)) {
+        center = clamped;
+        break;
+      }
+    }
+    if (center == null) return { ok: false, reason: "That door overlaps a post or another opening." };
+  }
+  return {
+    ok: true,
+    opening: {
+      id: `${product.sku}-${wall}-${openings.filter((opening) => opening.wall === wall).length + 1}`,
+      sku: product.sku,
+      wall,
+      kind: product.kind,
+      widthFt: width,
+      heightFt: height,
+      centerFt: center,
+      animates: product.kind !== "walk",
+    },
+  };
+}
+
+function layoutTrim({ widthFt, lengthFt, eaveFt, overhangFt, theta, openings, trimColor, wallProfile }) {
   const netStick = SHEATHING.trim.netPerStickFt;
   const slopeFt = (widthFt / 2 + overhangFt) / Math.cos(theta);
   const roofLen = lengthFt + overhangFt * 2;
   const doorWidthAtFloor = openings.reduce((s, o) => s + o.widthFt, 0);
+  const batten = wallProfile && wallProfile.id === "batten";
+  const ridge = (batten ? BATTEN_TRIM : RIB_TRIM).find((item) => item.auto === "ridge") || { name: "Ridge cap" };
+  const eave = RIB_TRIM.find((item) => item.auto === "eave");
+  const rake = RIB_TRIM.find((item) => item.auto === "rake");
+  const corner = (batten ? BATTEN_TRIM : RIB_TRIM).find((item) => item.auto === "corners");
+  const base = (batten ? BATTEN_TRIM : RIB_TRIM).find((item) => item.auto === "base");
   const items = [
-    { category: "roof", name: "Ridge cap", spec: "Ridge cap", netFt: roofLen },
-    { category: "roof", name: "Eave drip", spec: "Eave drip", netFt: roofLen * 2 },
-    { category: "roof", name: "Gable rake", spec: "Gable rake", netFt: slopeFt * 4 },
-    { category: "wall", name: "Outside corner trim", spec: "Outside corner trim", netFt: eaveFt * 4 },
+    { category: "roof", name: ridge.name, spec: ridge.name, netFt: roofLen },
+    { category: "roof", name: eave.name, spec: eave.name, netFt: roofLen * 2 },
+    { category: "roof", name: rake.name, spec: rake.name, netFt: slopeFt * 4 },
+    { category: "wall", name: corner.name, spec: corner.name, netFt: eaveFt * 4 },
     {
       category: "wall",
-      name: "Base angle",
-      spec: '2" x 3" base angle',
+      name: base.name,
+      spec: base.name,
       netFt: Math.max(0, 2 * (lengthFt + widthFt) - doorWidthAtFloor),
     },
     {
       category: "wall",
-      name: "Opening trim",
-      spec: "Jamb and header trim",
-      netFt: openings.reduce((s, o) => s + o.heightFt * 2 + o.widthFt, 0),
+      name: "Door jamb trim",
+      spec: "Door jamb trim",
+      netFt: openings.filter((o) => o.kind === "walk" || !o.kind).reduce((s, o) => s + o.heightFt * 2 + o.widthFt, 0),
+    },
+    {
+      category: "wall",
+      name: "Overhead door adapter trim",
+      spec: "Overhead door adapter trim",
+      netFt: openings.filter((o) => o.kind === "rollup" || o.kind === "overhead").reduce((s, o) => s + o.heightFt * 2 + o.widthFt, 0),
+    },
+    {
+      category: "wall",
+      name: "Track door jamb trim",
+      spec: "Track door jamb trim",
+      netFt: openings.filter((o) => o.kind === "sliding").reduce((s, o) => s + o.heightFt * 2 + o.widthFt, 0),
     },
     { category: "wall", name: "Gable transition angle", spec: "End-wall angle", netFt: widthFt * 2 },
   ];
-  return items.map((item) => ({
+  return items.filter((item) => item.netFt > 0.2).map((item) => ({
     ...item,
     color: trimColor,
     sticks: Math.max(1, Math.ceil(item.netFt / netStick - 1e-9)),
