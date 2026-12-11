@@ -22,7 +22,6 @@ export const PROFILES = {
     ribHeightIn: 0.75,
     ribShape: "trapezoid",
     minorRibsPerFlat: 2,
-    unconfirmed: false,
     finishes: ["smooth"],
   },
   seam: {
@@ -33,8 +32,6 @@ export const PROFILES = {
     coverageIn: 16,
     sheetWidthIn: 16,
     seamHeightIn: 1,
-    unconfirmed: true,
-    unconfirmedNote: "Coverage and seam height are placeholders until the shop confirms them.",
     finishes: ["smooth", "crinkle"],
   },
   batten: {
@@ -47,7 +44,6 @@ export const PROFILES = {
     battenWidthIn: 2,
     battenHeightIn: 0.75,
     flatIn: 8,
-    unconfirmed: false,
     finishes: ["smooth", "crinkle"],
   },
 };

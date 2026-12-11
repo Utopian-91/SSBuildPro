@@ -126,6 +126,14 @@ select {
 
 .seg-group { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .seg-group[hidden] { display: none; }
+.door-size { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 8px; }
+.door-size[hidden] { display: none; }
+.door-size label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+.door-size input {
+  min-height: 44px; width: 100%;
+  background: rgba(255, 255, 255, 0.06); color: #d5dee8;
+  border: 1px solid var(--line); border-radius: 7px; padding: 8px;
+}
 .seg-btn {
   background: rgba(255, 255, 255, 0.06); color: #d5dee8;
   border: 1px solid var(--line); border-radius: 7px; padding: 8px 6px;

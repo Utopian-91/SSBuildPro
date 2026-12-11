@@ -654,15 +654,15 @@ export function computeBuilding(input = {}) {
     });
   }
   for (const opening of openings) {
-    const product = doorBySku(opening.sku);
+    const product = opening.custom ? null : doorBySku(opening.sku);
     pushRow(rows, {
       section: "opening",
       category: "door",
-      name: product ? product.name : opening.kind === "walk" ? "Walk door" : "Door opening",
-      spec: product ? product.sku : `${formatFeet(opening.widthFt)} x ${formatFeet(opening.heightFt)}`,
+      name: opening.custom ? "Custom roll-up door (special order)" : product ? product.name : opening.kind === "walk" ? "Walk door" : "Door opening",
+      spec: opening.custom ? `${opening.widthFt} ft x ${opening.heightFt} ft` : product ? product.sku : `${formatFeet(opening.widthFt)} x ${formatFeet(opening.heightFt)}`,
       qty: 1,
       cutFt: null,
-      note: `${opening.wall} wall.`,
+      note: opening.custom ? `${opening.wall} wall. Special order.` : `${opening.wall} wall.`,
     });
   }
   const roofLenFt = lengthFt + overhangFt * 2;
@@ -1106,14 +1106,43 @@ function pushWallRun(panels, name, doors, lengthFt, eaveFt, wallNet, wallProfile
   }
 }
 
+function customRollup(extra) {
+  const width = Number(extra.widthFt);
+  const height = Number(extra.heightFt);
+  const whole = (value) => Number.isFinite(value) && Math.abs(value - Math.round(value)) < 0.001;
+  if (!whole(width) || !whole(height)) return { error: "Custom door width and height must be whole feet." };
+  if (width < 4) return { error: "That door is too narrow." };
+  if (height < 6) return { error: "That door is too short." };
+  return {
+    sku: "",
+    name: "Custom roll-up door (special order)",
+    widthFt: Math.round(width),
+    heightFt: Math.round(height),
+    kind: "rollup",
+    custom: true,
+  };
+}
+
 function placeOpening(openings, extra, box) {
-  const product = doorBySku(extra.sku);
-  if (!product) return { ok: false, reason: "Unknown door." };
   const wall = extra.wall;
   if (!["front", "rear", "left", "right"].includes(wall)) return { ok: false, reason: "Pick a wall." };
+  let product = extra.custom ? customRollup(extra) : doorBySku(extra.sku);
+  if (extra.custom && product && product.error) return { ok: false, reason: product.error };
+  if (!product) return { ok: false, reason: "Unknown door." };
   const width = product.widthFt;
-  const height = Math.min(product.heightFt, box.eaveFt - 0.5);
-  if (height < 6) return { ok: false, reason: "The wall is too short for that door." };
+  let height = product.heightFt;
+  if (extra.custom) {
+    if (height > box.eaveFt - 1) return { ok: false, reason: "That door is taller than the eave." };
+    if ((wall === "left" || wall === "right") && width > box.baySpacingFt - 0.5) {
+      return { ok: false, reason: "That door is wider than the bay." };
+    }
+    if ((wall === "front" || wall === "rear") && width > box.widthFt - 4) {
+      return { ok: false, reason: "That door is wider than the wall." };
+    }
+  } else {
+    height = Math.min(product.heightFt, box.eaveFt - 0.5);
+    if (height < 6) return { ok: false, reason: "The wall is too short for that door." };
+  }
   const overlaps = (center) => openings.some((opening) => (
     opening.wall === wall && Math.abs(opening.centerFt - center) < (opening.widthFt + width) / 2 + 0.25
   ));
@@ -1152,8 +1181,9 @@ function placeOpening(openings, extra, box) {
   return {
     ok: true,
     opening: {
-      id: `${product.sku}-${wall}-${openings.filter((opening) => opening.wall === wall).length + 1}`,
-      sku: product.sku,
+      id: `${product.custom ? "custom" : product.sku}-${wall}-${openings.filter((opening) => opening.wall === wall).length + 1}`,
+      sku: product.custom ? "" : product.sku,
+      custom: Boolean(product.custom),
       wall,
       kind: product.kind,
       widthFt: width,

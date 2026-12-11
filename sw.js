@@ -3,7 +3,7 @@
  * register this worker. Navigations are never cached, so this worker cannot
  * serve the app to someone who does not have the passcode cookie.
  */
-const CACHE = "ssbuildpro-0.5.0";
+const CACHE = "ssbuildpro-0.5.1";
 const ASSETS = [
   "./manifest.webmanifest",
   "./icons/icon-192.png",

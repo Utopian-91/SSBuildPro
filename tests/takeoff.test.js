@@ -164,8 +164,8 @@ test("panel profiles use the catalog coverage widths", () => {
   assert.equal(SHEATHING.profiles.batten.coverageIn, 10);
   assert.equal(SHEATHING.profiles.seam.coverageIn, 16);
   assert.equal(SHEATHING.profiles.seam.seamHeightIn, 1);
-  assert.equal(SHEATHING.profiles.seam.unconfirmed, true);
-  assert.equal(SHEATHING.profiles.snap.unconfirmed, true);
+  assert.equal(SHEATHING.profiles.seam.unconfirmed, undefined);
+  assert.equal(SHEATHING.profiles.seam.unconfirmedNote, undefined);
   assert.match(SHEATHING.profiles.rib.name, /Rib Panel/);
   assert.match(SHEATHING.profiles.seam.name, /Standing Seam/);
 });
@@ -266,6 +266,21 @@ test("source tree does not carry the removed product names", () => {
       assert.equal(pattern.test(text), false, `${file} matched ${pattern}`);
     }
   }
+});
+
+test("a custom roll-up is a special-order line with a size and no item code", () => {
+  const base = { widthFt: 24, lengthFt: 48, eaveFt: 18.5, overhangFt: 1, pitchId: "2:12" };
+  const placed = computeBuilding({ ...base, extraOpenings: [{ custom: true, wall: "left", widthFt: 11, heightFt: 14 }] });
+  assert.deepEqual(placed.doorConflicts, []);
+  const line = sheetingRows(placed).find((item) => item.name === "Custom roll-up door (special order)");
+  assert.ok(line);
+  assert.equal(line.spec, "11 ft x 14 ft");
+  assert.equal(line.note.includes("Special order"), true);
+  assert.equal(/\bsku\b|MINI-/i.test(`${line.spec} ${line.name}`), false);
+  const wide = computeBuilding({ ...base, extraOpenings: [{ custom: true, wall: "left", widthFt: 14, heightFt: 10 }] });
+  assert.match(wide.doorConflicts.join(" "), /wider than the bay/i);
+  const tall = computeBuilding({ ...base, extraOpenings: [{ custom: true, wall: "left", widthFt: 8, heightFt: 20 }] });
+  assert.match(tall.doorConflicts.join(" "), /taller than the eave/i);
 });
 
 test("doors, board and batten coverage, closures, and roof laps follow the catalog", () => {

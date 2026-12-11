@@ -22,7 +22,7 @@
   <header class="brand-bar">
     <div>
       <div class="brand-logo">SSBuildPro</div>
-      <div class="brand-sub">Frame, sheeting, cut lists, and drawings · 0.5.0</div>
+      <div class="brand-sub">Frame, sheeting, cut lists, and drawings · 0.5.1</div>
       <p id="session-line" class="session-line" hidden>
         <span id="session-label"></span>
         <button type="button" id="sign-out">Sign out</button>
@@ -145,6 +145,14 @@
 
       <div class="section-title">Doors</div>
       <select id="door-product"></select>
+      <div id="custom-door-size" class="door-size" hidden>
+        <label>Width ft
+          <input id="custom-door-width" type="number" min="4" max="16" step="1" value="10" inputmode="numeric" />
+        </label>
+        <label>Height ft
+          <input id="custom-door-height" type="number" min="6" max="16" step="1" value="12" inputmode="numeric" />
+        </label>
+      </div>
       <div class="seg-group" id="door-wall-group">
         <button class="seg-btn" type="button" data-door-wall="front">Front</button>
         <button class="seg-btn" type="button" data-door-wall="rear">Rear</button>
@@ -175,10 +183,6 @@
       <label class="toggle-row">
         <span>Open overhead doors</span>
         <input type="checkbox" id="ctrl-doors" />
-      </label>
-      <label class="toggle-row">
-        <span>Roof skylight panels</span>
-        <input type="checkbox" id="ctrl-skylights" checked />
       </label>
     </div>
   </aside>

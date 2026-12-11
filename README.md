@@ -43,7 +43,7 @@ A later Android wrapper can load this same folder in a WebView. Keep serving the
 
 ## Where the specs live
 
-All member sizes and the pitch table are in [`specs.js`](specs.js). Panel profiles, colors, doors, and trim names are in [`src/catalog.js`](src/catalog.js). On-screen colors are approximate. Standing Seam coverage and seam height are marked unconfirmed. A Rib Panel roof at 2:12 shows that the manufacturer recommends 3:12 minimum; 2:12 stays selectable.
+All member sizes and the pitch table are in [`specs.js`](specs.js). Panel profiles, colors, doors, and trim names are in [`src/catalog.js`](src/catalog.js). On-screen colors are approximate. Standing seam coverage is 16 in and the seam is 1 in. A Rib Panel roof at 2:12 shows that the manufacturer recommends 3:12 minimum; 2:12 stays selectable.
 
 - `2:12` is the verified frame. Confirmed heights on a 24 ft span: 17'-0" at the top of the straight pipe, 18'-6" at the eave, 20'-6" at the peak.
 - Purlins are confirmed at 2'-6" on center. Truss webs are confirmed at 24" maximum along the chord. The four rows of 4-1/2" horizontal bracing are the wall girts.

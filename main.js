@@ -26,7 +26,6 @@ const state = {
   filter: "all",
   xray: params.get("xray") === "1" || params.get("view") === "xray" || params.get("view") === "eave",
   doors: params.get("doors") === "1",
-  skylights: params.get("skylights") !== "0",
   gauge: gaugeParam(params.get("gauge")),
   mode: params.get("mode") === "2d" ? "2d" : "3d",
   sheetId: SHEETS.some((sheet) => sheet.id === params.get("sheet")) ? params.get("sheet") : "plan",
@@ -73,11 +72,6 @@ document.getElementById("ctrl-xray").addEventListener("change", (event) => {
 document.getElementById("ctrl-doors").addEventListener("change", (event) => {
   state.doors = event.target.checked;
   viewer.setDoors(state.doors);
-});
-document.getElementById("ctrl-skylights").addEventListener("change", (event) => {
-  state.skylights = event.target.checked;
-  viewer.setSkylights(state.skylights);
-  refresh();
 });
 
 document.querySelectorAll("[data-cam]").forEach((btn) => {
@@ -184,7 +178,21 @@ function paintHud(building) {
     el.textContent = building.badge || "";
   }
   document.getElementById("modal-summary").textContent = summaryLine(building);
+  syncCustomDoorLimits(building);
   if (state.mode === "2d") renderDrawing();
+}
+
+function syncCustomDoorLimits(building = viewer.building) {
+  if (!building) return;
+  const side = state.doorWall === "left" || state.doorWall === "right";
+  const maxWidth = Math.max(4, Math.floor((side ? building.baySpacingFt - 0.5 : building.widthFt - 4)));
+  const maxHeight = Math.max(6, Math.floor(building.eaveFt - 1));
+  const width = document.getElementById("custom-door-width");
+  const height = document.getElementById("custom-door-height");
+  width.max = String(maxWidth);
+  height.max = String(maxHeight);
+  if (Number(width.value) > maxWidth) width.value = String(maxWidth);
+  if (Number(height.value) > maxHeight) height.value = String(maxHeight);
 }
 
 function renderCutList() {
@@ -603,7 +611,9 @@ function fillSendForm() {
   set("wall-color", state.wallColor);
   set("trim-color", state.trimColor);
   set("doors", state.doors ? "open" : "closed");
-  set("door-list", state.extraDoors.map((door) => `${door.sku}:${door.wall}`).join(";"));
+  set("door-list", state.extraDoors.map((door) => (
+    door.custom ? `custom:${door.wall}:${door.widthFt}x${door.heightFt}` : `${door.sku}:${door.wall}`
+  )).join(";"));
   set("pitch-note", building ? building.pitchNote || "" : "");
   if (!building) return;
   set("summary", summaryLine(building));
@@ -643,7 +653,7 @@ function fillProfileGroup(groupId, surface, profileKey, finishKey, finishGroupId
     btn.className = "seg-btn";
     btn.dataset.profile = profile.id;
     const small = document.createElement("small");
-    small.textContent = profile.unconfirmed ? "size unconfirmed" : `${profile.coverageIn} in coverage`;
+    small.textContent = `${profile.coverageIn} in coverage`;
     btn.append(document.createTextNode(profile.name.replace(/ \(.*/, "")), small);
     btn.addEventListener("click", () => {
       state[profileKey] = profile.id;
@@ -736,11 +746,29 @@ function buildDoorPicker() {
       document.querySelectorAll("[data-door-wall]").forEach((item) => {
         item.classList.toggle("active", item === btn);
       });
+      syncCustomDoorLimits();
     });
+  });
+  const custom = document.createElement("option");
+  custom.value = "custom";
+  custom.textContent = "Custom roll-up door (special order)";
+  select.appendChild(custom);
+  const sizeFields = document.getElementById("custom-door-size");
+  select.addEventListener("change", () => {
+    sizeFields.hidden = select.value !== "custom";
   });
   document.querySelector('[data-door-wall="left"]').classList.add("active");
   document.getElementById("add-door").addEventListener("click", () => {
-    state.extraDoors.push({ sku: select.value, wall: state.doorWall });
+    if (select.value === "custom") {
+      state.extraDoors.push({
+        custom: true,
+        wall: state.doorWall,
+        widthFt: Math.round(Number(document.getElementById("custom-door-width").value)),
+        heightFt: Math.round(Number(document.getElementById("custom-door-height").value)),
+      });
+    } else {
+      state.extraDoors.push({ sku: select.value, wall: state.doorWall });
+    }
     refresh();
   });
 }
@@ -748,9 +776,17 @@ function buildDoorPicker() {
 function parseExtraDoors(value) {
   if (!value) return [];
   return value.split(",").map((part) => {
-    const [sku, wall] = part.split(":");
-    return { sku, wall: wall || "left" };
-  }).filter((door) => door.sku);
+    const bits = part.split(":");
+    if (bits[0] === "custom") {
+      return {
+        custom: true,
+        wall: bits[1] || "left",
+        widthFt: Number(bits[2]),
+        heightFt: Number(bits[3]),
+      };
+    }
+    return { sku: bits[0], wall: bits[1] || "left" };
+  }).filter((door) => door.custom || door.sku);
 }
 
 function renderSwatches() {
@@ -807,11 +843,9 @@ function syncControls() {
   setSlider("ctrl-overhang", state.overhangFt, (v) => `${v.toFixed(1)}'`);
   document.getElementById("ctrl-xray").checked = state.xray;
   document.getElementById("ctrl-doors").checked = state.doors;
-  document.getElementById("ctrl-skylights").checked = state.skylights;
   document.querySelectorAll("[data-gauge]").forEach((btn) => {
     btn.classList.toggle("active", Number(btn.dataset.gauge) === state.gauge);
   });
-  viewer.setSkylights(state.skylights);
   viewer.setDoors(state.doors);
   syncPitchButtons();
   syncProfileButtons();

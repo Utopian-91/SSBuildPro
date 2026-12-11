@@ -16,6 +16,7 @@ const PIPE_COLOR = 0xd5dde6;
 const PLATE_COLOR = 0x8b939c;
 const GIRT_COLOR = 0xb4bdc6;
 const PURLIN_COLOR = 0xa8b3bd;
+let maxAnisotropy = 8;
 
 /**
  * 3D view. One unit is one foot. Member positions come from computeBuilding()
@@ -57,19 +58,12 @@ export function createViewer(canvas) {
   canvas.style.touchAction = "none";
 
   scene.add(new THREE.HemisphereLight("#f4f7fb", "#6d7a62", 0.95));
-  const sun = new THREE.DirectionalLight("#fff6e8", 2.15);
-  sun.position.set(70, 110, 48);
+  const sun = new THREE.DirectionalLight("#fff6e8", 1.85);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.near = 10;
-  sun.shadow.camera.far = 280;
-  const shadow = 90;
-  sun.shadow.camera.left = -shadow;
-  sun.shadow.camera.right = shadow;
-  sun.shadow.camera.top = shadow;
-  sun.shadow.camera.bottom = -shadow;
-  sun.shadow.bias = -0.00035;
   scene.add(sun);
+  scene.add(sun.target);
+  maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
   const fill = new THREE.DirectionalLight("#d5e4f5", 0.55);
   fill.position.set(-50, 40, -30);
   scene.add(fill);
@@ -99,7 +93,6 @@ export function createViewer(canvas) {
     xray: false,
     doorsOpen: false,
     doorProgress: 0,
-    skylights: true,
     view: "iso",
   };
   let building = null;
@@ -228,8 +221,8 @@ export function createViewer(canvas) {
   }
 
   function rebuild(input) {
-    state.input = { ...input, skylights: state.skylights };
-    building = computeBuilding({ ...input, skylights: undefined });
+    state.input = { ...input };
+    building = computeBuilding(input);
     clearRoot();
 
     const b = building;
@@ -387,8 +380,56 @@ export function createViewer(canvas) {
     }
 
     buildShell(b);
+    fitSun(b);
     applyXray();
     return building;
+  }
+
+  function fitSun(b) {
+    const center = new THREE.Vector3(0, b.peakFt * 0.42, 0);
+    const dir = new THREE.Vector3(1.0, 1.55, 0.72).normalize();
+    const reach = Math.max(b.lengthFt, b.widthFt, b.peakFt) + 30;
+    sun.position.copy(center).addScaledVector(dir, reach);
+    sun.target.position.copy(center);
+    sun.target.updateMatrixWorld();
+    sun.updateMatrixWorld();
+
+    const halfL = b.lengthFt / 2 + b.overhangFt + 3;
+    const halfW = b.halfW + b.overhangFt + 3;
+    const view = new THREE.Matrix4().lookAt(sun.position, center, new THREE.Vector3(0, 1, 0)).invert();
+    const point = new THREE.Vector3();
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const x of [-halfW, halfW]) {
+      for (const y of [-1, b.peakFt + 4]) {
+        for (const z of [-halfL, halfL]) {
+          point.set(x, y, z).applyMatrix4(view);
+          minX = Math.min(minX, point.x);
+          maxX = Math.max(maxX, point.x);
+          minY = Math.min(minY, point.y);
+          maxY = Math.max(maxY, point.y);
+          minZ = Math.min(minZ, point.z);
+          maxZ = Math.max(maxZ, point.z);
+        }
+      }
+    }
+    const pad = 3;
+    const cam = sun.shadow.camera;
+    cam.left = minX - pad;
+    cam.right = maxX + pad;
+    cam.bottom = minY - pad;
+    cam.top = maxY + pad;
+    cam.near = Math.max(0.5, -maxZ - 6);
+    cam.far = Math.max(cam.near + 10, -minZ + 8);
+    cam.updateProjectionMatrix();
+    const depth = cam.far - cam.near;
+    sun.shadow.bias = -0.00018 * (depth / 80);
+    sun.shadow.normalBias = 0.012;
+    sun.shadow.needsUpdate = true;
   }
 
   function buildShell(b) {
@@ -397,14 +438,22 @@ export function createViewer(canvas) {
     root.add(shell);
     const wallProfile = b.wallProfile || b.profile;
     const roofProfile = b.roofProfile || b.profile;
-    const wallMat = makeSheetMaterial(wallProfile, b.input.wallFinish, b.input.wallColor, b.lengthFt / (wallProfile.coverageIn / 12), 1, false);
+    const slopeLen = (b.halfW + b.overhangFt) / Math.cos(b.theta);
+    const wallMat = makeSheetMaterial(
+      wallProfile,
+      b.input.wallFinish,
+      b.input.wallColor,
+      b.lengthFt / (wallProfile.coverageIn / 12),
+      Math.max(1, b.eaveFt),
+      "x",
+    );
     const roofMat = makeSheetMaterial(
       roofProfile,
       b.input.roofFinish,
       b.input.roofColor,
       (b.lengthFt + b.overhangFt * 2) / (roofProfile.coverageIn / 12),
-      1,
-      true,
+      Math.max(1, slopeLen),
+      "y",
     );
     const trimMat = new THREE.MeshStandardMaterial({
       color: colorHex(b.input.trimColor),
@@ -557,35 +606,12 @@ export function createViewer(canvas) {
       const midY = b.peakFt - (horiz / 2) * b.pitchPerFt;
       const normal = new THREE.Vector3(side * Math.sin(b.theta), Math.cos(b.theta), 0);
       const center = new THREE.Vector3(midX, midY, 0).addScaledVector(normal, centerOffset);
-      const cx = center.x;
-      const cy = center.y;
       mesh.position.copy(center);
       mesh.rotation.z = -side * b.theta;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.userData.cutaway = side > 0;
       shell.add(mesh);
-
-      if (state.skylights) {
-        const skyMat = new THREE.MeshPhysicalMaterial({
-          color: "#d7eef8",
-          transparent: true,
-          opacity: 0.45,
-          roughness: 0.15,
-          transmission: 0.35,
-        });
-        skyMat.userData.locked = true;
-        shellMaterials.push(skyMat);
-        const count = Math.max(2, Math.floor(b.lengthFt / 18));
-        for (let s = 0; s < count; s++) {
-          const sz = -b.lengthFt / 2 + ((s + 0.5) / count) * b.lengthFt;
-          const sky = new THREE.Mesh(new THREE.BoxGeometry(Math.min(slopeLen * 0.35, 7), thick + 0.03, 3), skyMat);
-          sky.position.set(cx, cy + 0.02, sz);
-          sky.rotation.z = -side * b.theta;
-          sky.userData.cutaway = side > 0;
-          shell.add(sky);
-        }
-      }
     }
 
     const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, roofLen + 0.1), trimMat);
@@ -601,6 +627,7 @@ export function createViewer(canvas) {
     for (const side of [-1, 1]) {
       const drip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, roofLen), trimMat);
       drip.position.set(side * (horiz + 0.04), eaveY, 0);
+      drip.castShadow = true;
       drip.userData.cutaway = side > 0;
       shell.add(drip);
     }
@@ -661,13 +688,18 @@ export function createViewer(canvas) {
     } else if (view === "panel") {
       camera.position.set(b.halfW + 3.4, b.eaveFt * 0.62, 1.2);
       controls.target.set(b.halfW, b.eaveFt * 0.62, 0);
+    } else if (view === "roof") {
+      const horiz = b.halfW + b.overhangFt;
+      camera.position.set(-horiz * 0.15, b.peakFt + 11, b.lengthFt * 0.18);
+      controls.target.set(horiz * 0.42, b.peakFt - horiz * 0.35 * b.pitchPerFt, 0);
     } else if (view === "top") {
       camera.position.set(0.2, span * 1.05, 0.2);
       controls.target.set(0, 0, 0);
     }
     // A portrait phone is much narrower than the desktop frame, so step back
     // and aim a little lower. The building then sits above the bottom sheet.
-    if (window.matchMedia("(max-width: 820px)").matches) {
+    const closeUp = view === "panel" || view === "roof";
+    if (!closeUp && window.matchMedia("(max-width: 820px)").matches) {
       const aspect = window.innerWidth / Math.max(1, window.innerHeight);
       const scale = Math.min(2.6, Math.max(1, 1.45 / Math.max(aspect, 0.35)));
       const offset = camera.position.clone().sub(controls.target).multiplyScalar(scale);
@@ -709,9 +741,6 @@ export function createViewer(canvas) {
     setDoors(on) {
       state.doorsOpen = on;
     },
-    setSkylights(on) {
-      state.skylights = on;
-    },
     get building() {
       return building;
     },
@@ -722,84 +751,112 @@ function colorHex(name) {
   return catalogHex(name);
 }
 
-function panelMaps(profile, finish) {
-  const width = 180;
-  const height = 32;
+function smoothstep(edge0, edge1, x) {
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0 || 1)));
+  return t * t * (3 - 2 * t);
+}
+
+function profileHeight(id, inches) {
+  if (id === "batten") {
+    if (inches < 0.18) return smoothstep(0, 0.18, inches);
+    if (inches < 1.82) return 1;
+    if (inches < 2) return smoothstep(2, 1.82, inches);
+    return 0;
+  }
+  if (id === "seam") {
+    const edge = Math.min(inches, 16 - inches);
+    return edge >= 0.9 ? 0 : smoothstep(0.9, 0.12, edge);
+  }
+  const along = inches % 9;
+  const majorDist = Math.min(along, 9 - along);
+  let major = 0;
+  if (majorDist < 0.2) major = 1;
+  else if (majorDist < 0.95) major = smoothstep(0.95, 0.2, majorDist);
+  const minor = (center) => {
+    const dist = Math.abs(along - center);
+    return dist < 0.2 ? 0.2 * smoothstep(0.2, 0.02, dist) : 0;
+  };
+  return Math.max(major, minor(3.2), minor(5.8));
+}
+
+function crinkleHeight(x, y, width, height) {
+  const u = x / width;
+  const v = y / height;
+  return 0.028 * Math.sin(u * Math.PI * 2 * 48) + 0.028 * Math.sin(v * Math.PI * 2 * 48);
+}
+
+function panelMaps(profile, finish, axis) {
+  const width = 512;
+  const height = 512;
   const color = document.createElement("canvas");
   const normal = document.createElement("canvas");
   color.width = normal.width = width;
   color.height = normal.height = height;
   const ctx = color.getContext("2d");
   const nctx = normal.getContext("2d");
-  const heights = new Float32Array(width);
   const id = profile?.id || "rib";
   const span = id === "batten" ? 10 : id === "seam" ? 16 : 36;
-  for (let x = 0; x < width; x++) {
-    const inches = (x / width) * span;
-    let h = 0;
-    if (id === "batten") h = inches < 2 ? 1 : 0.05;
-    else if (id === "seam") h = inches < 0.55 || inches > span - 0.55 ? 1 : 0;
-    else {
-      const along = inches % 9;
-      const major = along < 0.4 || along > 8.6 ? 0.15 : along < 1.15 || along > 7.85 ? 0.85 : 0;
-      const minor = (Math.abs(along - 3.5) < 0.16 || Math.abs(along - 5.5) < 0.16) ? 0.32 : 0;
-      h = Math.max(major, minor);
-    }
-    if (finish === "crinkle") h += ((x * 13) % 5) / 28;
-    heights[x] = h;
-  }
+  const alongX = axis !== "y";
+  const count = alongX ? width : height;
+  const heights = new Float32Array(count);
+  for (let i = 0; i < count; i++) heights[i] = profileHeight(id, (i / count) * span);
+  const sample = (x, y) => {
+    const px = (x % width + width) % width;
+    const py = (y % height + height) % height;
+    const base = alongX ? heights[px] : heights[py];
+    return finish === "crinkle" ? base + crinkleHeight(px, py, width, height) : base;
+  };
   const img = nctx.createImageData(width, height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const dx = (heights[(x + width - 1) % width] - heights[(x + 1) % width]) * 2;
+      const dx = (sample(x - 1, y) - sample(x + 1, y)) * 4.2;
+      const dy = (sample(x, y - 1) - sample(x, y + 1)) * 2.4;
       const dz = 1;
-      const len = Math.hypot(dx, dz);
+      const len = Math.hypot(dx, dy, dz);
       const i = (y * width + x) * 4;
       img.data[i] = (dx / len * 0.5 + 0.5) * 255;
-      img.data[i + 1] = 128;
+      img.data[i + 1] = (dy / len * 0.5 + 0.5) * 255;
       img.data[i + 2] = (dz / len * 0.5 + 0.5) * 255;
       img.data[i + 3] = 255;
     }
   }
   nctx.putImageData(img, 0, 0);
-  ctx.fillStyle = "#eee";
+  ctx.fillStyle = "#f3f3f3";
   ctx.fillRect(0, 0, width, height);
-  for (let x = 0; x < width; x++) {
-    const shade = Math.round(230 - heights[x] * 80);
-    ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
-    ctx.fillRect(x, 0, 1, height);
-  }
   const map = new THREE.CanvasTexture(color);
   const normalMap = new THREE.CanvasTexture(normal);
   for (const tex of [map, normalMap]) {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = maxAnisotropy;
   }
   map.colorSpace = THREE.SRGBColorSpace;
   return { map, normalMap };
 }
 
-function makeSheetMaterial(profile, finish, colorName, repeatX, repeatY, rotate90) {
-  const { map, normalMap } = panelMaps(profile, finish);
-  if (rotate90) {
-    map.center.set(0.5, 0.5);
-    normalMap.center.set(0.5, 0.5);
-    map.rotation = Math.PI / 2;
-    normalMap.rotation = Math.PI / 2;
-    map.repeat.set(repeatY, repeatX);
-    normalMap.repeat.set(repeatY, repeatX);
+function makeSheetMaterial(profile, finish, colorName, repeatAcross, repeatAlong, profileAxis) {
+  const { map, normalMap } = panelMaps(profile, finish, profileAxis);
+  const across = Math.max(1, repeatAcross);
+  const along = Math.max(1, repeatAlong);
+  if (profileAxis === "y") {
+    map.repeat.set(along, across);
+    normalMap.repeat.set(along, across);
   } else {
-    map.repeat.set(repeatX, Math.max(1, repeatY));
-    normalMap.repeat.set(repeatX, Math.max(1, repeatY));
+    map.repeat.set(across, along);
+    normalMap.repeat.set(across, along);
   }
   const metal = colorName === "Galvalume" || colorName === "Copper Metallic";
   return new THREE.MeshStandardMaterial({
     color: colorHex(colorName),
     map,
     normalMap,
-    normalScale: new THREE.Vector2(finish === "crinkle" ? 0.55 : 1.15, finish === "crinkle" ? 0.55 : 1.15),
-    roughness: finish === "crinkle" ? 0.74 : metal ? 0.34 : 0.48,
-    metalness: metal ? 0.7 : 0.16,
+    normalScale: new THREE.Vector2(finish === "crinkle" ? 0.7 : 1.05, finish === "crinkle" ? 0.7 : 1.05),
+    roughness: finish === "crinkle" ? 0.7 : metal ? 0.52 : 0.58,
+    metalness: metal ? 0.42 : 0.04,
+    envMapIntensity: 0,
     side: THREE.DoubleSide,
   });
 }
