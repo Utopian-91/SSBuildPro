@@ -6,7 +6,7 @@ Download [`release/SSBuildPro.html`](release/SSBuildPro.html) and double-click i
 
 On a phone, the model fills the screen. The building size and live takeoff sit on a handle at the bottom; tap or swipe it to open settings. One finger orbits the model, a pinch zooms, and two fingers pan. Drawings fit the width of the screen and pinch to zoom. The same gestures work in the downloaded file.
 
-SSBuildPro is a static configurator for a small steel building: the 3D frame, a structure list, a sheeting and trim list, and 2D shop drawings. Version 0.3.1.
+SSBuildPro is a static configurator for a small steel building: the 3D frame, a structure list, a sheeting and trim list, and 2D shop drawings. Version 0.3.2.
 
 The frame is a round-pipe building. Each main leg is four 2-1/2" OD x 11ga pipes ganged into a column about 10" deep, on an 8" x 7-1/2" base plate. The roof is a 10" truss with a rounded eave, where bent tubes sleeve into the column pipes and the chords. Only the 2:12 pitch is taken from a frame drawing. 4:12 is offered with those same member sizes marked unverified.
 

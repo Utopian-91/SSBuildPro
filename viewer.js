@@ -1,5 +1,14 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import {
+  SHEET_THICK,
+  frameZ,
+  gableCapRise,
+  girtLine,
+  haunchPoint,
+  postZ,
+  roofInsideOffset,
+} from "./envelope.js";
 import { computeBuilding } from "./takeoff.js";
 
 const PIPE_COLOR = 0xd5dde6;
@@ -137,30 +146,10 @@ export function createViewer(canvas) {
   }
 
   function addHaunch(group, side, pipe, yStart, z, radius, sleeve) {
-    const arcLen = pipe.arcFt;
-    const total = arcLen + sleeve * 2;
-    const alpha = pipe.alpha;
-    const R = pipe.radiusFt;
-    const xPipe = side * pipe.xFt;
-    const xEnd = side * pipe.endX;
-    const yEnd = pipe.endY;
-    const theta = Math.PI / 2 - alpha;
-    const tx = -side * Math.cos(theta);
-    const ty = Math.sin(theta);
     const curve = new THREE.Curve();
     curve.getPoint = (t, target = new THREE.Vector3()) => {
-      const dist = t * total;
-      if (dist <= sleeve) {
-        return target.set(xPipe, yStart - (sleeve - dist), z);
-      }
-      if (dist >= sleeve + arcLen) {
-        const u = dist - sleeve - arcLen;
-        return target.set(xEnd + tx * u, yEnd + ty * u, z);
-      }
-      const a = ((dist - sleeve) / arcLen) * alpha;
-      const x = side > 0 ? (xPipe - R) + R * Math.cos(a) : (xPipe + R) - R * Math.cos(a);
-      const y = yStart + R * Math.sin(a);
-      return target.set(x, y, z);
+      const point = haunchPoint(side, pipe, yStart, z, sleeve, t);
+      return target.set(point.x, point.y, point.z);
     };
     const geo = new THREE.TubeGeometry(curve, 28, radius, 10, false);
     const mesh = new THREE.Mesh(geo, bendMat);
@@ -266,7 +255,7 @@ export function createViewer(canvas) {
     const botPipe = b.pipes.find((p) => p.index === 2);
 
     for (let i = 0; i <= b.bays; i++) {
-      const z = -b.lengthFt / 2 + i * b.baySpacingFt;
+      const z = frameZ(b, i);
       for (const side of [-1, 1]) {
         const xs = b.pipes.map((p) => side * p.xFt);
         const midX = xs.reduce((s, x) => s + x, 0) / xs.length;
@@ -321,8 +310,8 @@ export function createViewer(canvas) {
         const y = b.eaveFt + d * Math.sin(b.theta);
         const lift = od / 2;
         for (let bay = 0; bay < b.bays; bay++) {
-          const z0 = -b.lengthFt / 2 + bay * b.baySpacingFt;
-          const z1 = z0 + b.baySpacingFt;
+          const z0 = frameZ(b, bay);
+          const z1 = frameZ(b, bay + 1);
           const a = new THREE.Vector3(x + up.x * lift, y + up.y * lift, z0);
           const c = new THREE.Vector3(x + up.x * lift, y + up.y * lift, z1);
           addChannel(frame, a, c, up.clone().multiplyScalar(-1), depthFt, flangeFt, purlinMat);
@@ -335,18 +324,18 @@ export function createViewer(canvas) {
         : g.wall === "left" ? new THREE.Vector3(1, 0, 0)
           : g.wall === "front" ? new THREE.Vector3(0, 0, -1)
             : new THREE.Vector3(0, 0, 1);
+      const line = girtLine(b, g.wall);
       const start = g.axis === "z"
-        ? new THREE.Vector3(g.fixed, g.y, g.a)
-        : new THREE.Vector3(g.a, g.y, g.fixed);
+        ? new THREE.Vector3(line, g.y, g.a)
+        : new THREE.Vector3(g.a, g.y, line);
       const end = g.axis === "z"
-        ? new THREE.Vector3(g.fixed, g.y, g.b)
-        : new THREE.Vector3(g.b, g.y, g.fixed);
+        ? new THREE.Vector3(line, g.y, g.b)
+        : new THREE.Vector3(g.b, g.y, line);
       addChannel(frame, start, end, inward, depthFt, flangeFt, girtMat);
     }
 
     for (const end of b.endWalls) {
-      const zSign = end.wall === "front" ? 1 : -1;
-      const z = zSign * (b.lengthFt / 2);
+      const z = postZ(b, end.wall);
       for (const post of end.posts) {
         const plateLen = post.role === "door-jamb" ? 16 / 12 : 8 / 12;
         const plateWid = 3 / 12;
@@ -368,7 +357,7 @@ export function createViewer(canvas) {
     for (const header of b.headers) {
       const y = header.heightFt;
       if (header.wall === "front" || header.wall === "rear") {
-        const z = (header.wall === "front" ? 1 : -1) * (b.lengthFt / 2);
+        const z = girtLine(b, header.wall);
         const x0 = header.centerFt - header.lengthFt / 2;
         const x1 = header.centerFt + header.lengthFt / 2;
         addChannel(
@@ -381,7 +370,7 @@ export function createViewer(canvas) {
           girtMat,
         );
       } else {
-        const x = header.wall === "right" ? b.halfW : -b.halfW;
+        const x = girtLine(b, header.wall);
         const z0 = header.centerFt - header.lengthFt / 2;
         const z1 = header.centerFt + header.lengthFt / 2;
         addChannel(
@@ -419,7 +408,7 @@ export function createViewer(canvas) {
     });
     shellMaterials.push(wallMat, roofMat, trimMat);
 
-    const thick = 0.07;
+    const thick = SHEET_THICK;
     const wallX = (sign) => sign * (b.halfW + thick / 2);
     const sideDoors = b.openings.filter((o) => o.wall === "right").sort((a, c) => a.centerFt - c.centerFt);
 
@@ -476,17 +465,18 @@ export function createViewer(canvas) {
   }
 
   function addGable(shell, b, wallMat, trimMat, zSign, cutaway) {
+    const rise = gableCapRise(b);
     const shape = new THREE.Shape();
     shape.moveTo(-b.halfW, 0);
     shape.lineTo(b.halfW, 0);
-    shape.lineTo(b.halfW, b.eaveFt);
-    shape.lineTo(0, b.peakFt);
-    shape.lineTo(-b.halfW, b.eaveFt);
+    shape.lineTo(b.halfW, b.eaveFt + rise);
+    shape.lineTo(0, b.peakFt + rise);
+    shape.lineTo(-b.halfW, b.eaveFt + rise);
     shape.closePath();
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: false });
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: SHEET_THICK, bevelEnabled: false });
     const mesh = new THREE.Mesh(geo, wallMat);
     const z = zSign * (b.lengthFt / 2);
-    mesh.position.set(0, 0, zSign > 0 ? z : z - 0.07);
+    mesh.position.set(0, 0, zSign > 0 ? z : z - SHEET_THICK);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData.cutaway = cutaway;
@@ -543,12 +533,17 @@ export function createViewer(canvas) {
     const horiz = b.halfW + b.overhangFt;
     const slopeLen = horiz / Math.cos(b.theta);
     const roofLen = b.lengthFt + b.overhangFt * 2;
-    const thick = 0.06;
+    const thick = SHEET_THICK;
+    const centerOffset = roofInsideOffset(b) + thick / 2;
     for (const side of [-1, 1]) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, thick, roofLen), roofMat);
-      const cx = side * (horiz / 2);
-      const cy = b.peakFt - (horiz / 2) * b.pitchPerFt + 0.12;
-      mesh.position.set(cx, cy, 0);
+      const midX = side * (horiz / 2);
+      const midY = b.peakFt - (horiz / 2) * b.pitchPerFt;
+      const normal = new THREE.Vector3(side * Math.sin(b.theta), Math.cos(b.theta), 0);
+      const center = new THREE.Vector3(midX, midY, 0).addScaledVector(normal, centerOffset);
+      const cx = center.x;
+      const cy = center.y;
+      mesh.position.copy(center);
       mesh.rotation.z = -side * b.theta;
       mesh.castShadow = true;
       mesh.receiveShadow = true;

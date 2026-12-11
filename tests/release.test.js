@@ -14,7 +14,7 @@ function pageShell(source) {
 test("release file is one classic script with the app inlined", () => {
   const shell = pageShell(html);
   assert.match(html, /SSBuildPro/);
-  assert.match(html, /0\.3\.1/);
+  assert.match(html, /0\.3\.2/);
   assert.doesNotMatch(html, /SSBP_PASSCODE|__unlock/);
   assert.match(html, /Main column pipe/);
   assert.match(html, /\(\(\)\s*=>\s*\{|\(function\s*\(\)\s*\{/);
@@ -73,9 +73,9 @@ test("hosted manifest and Netlify publish folder", () => {
   const site = readFileSync(join(root, "site", "index.html"), "utf8");
   assert.match(site, /rel="manifest"/);
   assert.match(site, /name="ssbuildpro-host" content="site"/);
-  assert.match(site, /0\.3\.1/);
+  assert.match(site, /0\.3\.2/);
   const sw = readFileSync(join(root, "sw.js"), "utf8");
-  assert.match(sw, /ssbuildpro-0\.3\.1/);
+  assert.match(sw, /ssbuildpro-0\.3\.2/);
   assert.match(sw, /mode === "navigate"/);
   assert.doesNotMatch(sw, /index\.html/);
   assert.equal(readFileSync(join(root, "site", "sw.js"), "utf8"), sw);

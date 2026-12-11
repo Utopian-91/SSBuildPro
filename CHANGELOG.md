@@ -5,6 +5,12 @@ All notable changes to SSBuildPro are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.3.2 - 2026-12-11
+
+### Fixed
+
+- End-wall framing no longer shows through the gable sheeting. The sheets sit outside the girts with a small gap, the end frames and their base plates are tucked inside that plane, and the gable sheet stops under the roof. Sidewall and roof steel are held to the same envelope.
+
 ## 0.3.1 - 2026-12-11
 
 ### Added
