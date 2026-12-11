@@ -6,7 +6,7 @@ Download [`release/SSBuildPro.html`](release/SSBuildPro.html) and double-click i
 
 On a phone, the model fills the screen. The building size and live takeoff sit on a handle at the bottom; tap or swipe it to open settings. One finger orbits the model, a pinch zooms, and two fingers pan. Drawings fit the width of the screen and pinch to zoom. The same gestures work in the downloaded file.
 
-SSBuildPro is a static configurator for a small steel building: the 3D frame, a structure list, a sheeting and trim list, and 2D shop drawings. Version 0.3.2.
+SSBuildPro is a static configurator for a small steel building: the 3D frame, a structure list, a sheeting and trim list, and 2D shop drawings. Version 0.4.0.
 
 The frame is a round-pipe building. Each main leg is four 2-1/2" OD x 11ga pipes ganged into a column about 10" deep, on an 8" x 7-1/2" base plate. The roof is a 10" truss with a rounded eave, where bent tubes sleeve into the column pipes and the chords. Only the 2:12 pitch is taken from a frame drawing. 4:12 is offered with those same member sizes marked unverified.
 
@@ -28,7 +28,11 @@ npm test
 
 ## Hosted version
 
-The Netlify site is behind a passcode. Set `SSBP_PASSCODE` in the site's Netlify environment variables, with a scope that includes Functions (so the edge function can read it). Do not put that value in the repo, in `netlify.toml`, or in the page. If the variable is missing, the site shows "Site not configured" and does not serve the app. A correct code sets an HttpOnly cookie for about 30 days. Changing `SSBP_PASSCODE` signs everyone out. The downloaded file is not part of this gate.
+The Netlify site asks for a location code. Set `SSBP_USERS` in the site's Netlify environment variables, with a scope that includes Functions so the edge function can read it. The value looks like `CODE=Location Name;CODE=Location Name`. Codes are 5 or 6 letters or digits. Do not put real codes or names in the repo, in `netlify.toml`, or in the page. If `SSBP_USERS` is missing or empty, the site shows "Site not configured" and does not serve the app.
+
+A correct code sets an HttpOnly cookie for about 30 days. The cookie is signed with `SSBP_COOKIE_KEY` when that variable is set, and otherwise with the text of `SSBP_USERS`, so editing the list signs everyone out. Removing one code locks that location out on the next request even if the signing key stays the same. The old `SSBP_PASSCODE` variable is no longer used.
+
+Signed-in people can use Send to Skylar. That posts the building to the Netlify Form named `send-to-skylar`. In the Netlify UI, turn on form detection if it is off, and add an email notification on that form if you want mail when a shop sends a building. The downloaded file has no login; Send there says it is only on the web version.
 
 ```bash
 npm install

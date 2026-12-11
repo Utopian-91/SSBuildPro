@@ -12,7 +12,7 @@
 
 export const APP = {
   name: "SSBuildPro",
-  version: "0.3.2",
+  version: "0.4.0",
 };
 
 /** Slider limits and the building the viewer opens on. */

@@ -117,6 +117,7 @@ applyView(params.get("view") || "iso", { keepXray: params.get("xray") === "1" })
 setMode(state.mode);
 if (params.get("cutlist") === "1") openCutList();
 registerHostedWorker();
+bindSendToSkylar();
 window.__ssReady = true;
 window.__exportPdf = downloadPdf;
 
@@ -492,6 +493,94 @@ function bindSettingsSheet() {
     if (!phone()) return;
     event.preventDefault();
   });
+}
+
+function isHosted() {
+  return document.querySelector('meta[name="ssbuildpro-host"]')?.content === "site"
+    && location.protocol !== "file:";
+}
+
+function bindSendToSkylar() {
+  const modal = document.getElementById("send-modal");
+  const form = document.getElementById("send-skylar-form");
+  const status = document.getElementById("send-status");
+  const offline = document.getElementById("send-offline");
+  const open = () => {
+    if (!isHosted()) {
+      offline.hidden = false;
+      return;
+    }
+    status.textContent = "";
+    modal.classList.add("open");
+  };
+  document.getElementById("send-skylar").addEventListener("click", open);
+  document.getElementById("send-skylar-mobile").addEventListener("click", open);
+  document.getElementById("close-send").addEventListener("click", () => modal.classList.remove("open"));
+  document.getElementById("sign-out").addEventListener("click", async () => {
+    await fetch("/__signout", { method: "POST" });
+    location.href = "/";
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!isHosted()) {
+      status.textContent = "Send is available on the web version.";
+      return;
+    }
+    fillSendForm();
+    status.textContent = "Sending…";
+    try {
+      const response = await fetch("/", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams(new FormData(form)),
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      status.textContent = "Sent to Skylar.";
+      form.reset();
+    } catch {
+      status.textContent = "Could not send. Try again.";
+    }
+  });
+  if (!isHosted()) return;
+  fetch("/__me").then(async (response) => {
+    if (!response.ok) return;
+    const me = await response.json();
+    document.getElementById("session-label").textContent = `Signed in as ${me.name}`;
+    document.getElementById("session-line").hidden = false;
+    form.elements["location-code"].value = me.code;
+    form.elements["location-name"].value = me.name;
+  }).catch(() => {});
+}
+
+function fitField(text) {
+  const value = String(text ?? "");
+  if (value.length <= 7000) return value;
+  return `${value.slice(0, 7000)}\n[truncated]`;
+}
+
+function fillSendForm() {
+  const form = document.getElementById("send-skylar-form");
+  const building = viewer.building;
+  const set = (name, value) => {
+    form.elements[name].value = value == null ? "" : String(value);
+  };
+  set("app-version", APP.version);
+  set("submitted-at", new Date().toISOString());
+  set("width", state.widthFt);
+  set("length", state.lengthFt);
+  set("eave", state.eaveFt);
+  set("overhang", state.overhangFt);
+  set("pitch", state.pitchId);
+  set("gauge", state.gauge);
+  set("profile", state.profileId);
+  set("roof-color", state.roofColor);
+  set("wall-color", state.wallColor);
+  set("trim-color", state.trimColor);
+  set("doors", state.doors ? "open" : "closed");
+  if (!building) return;
+  set("summary", summaryLine(building));
+  set("structure-csv", fitField(rowsToCsv(structureRows(building))));
+  set("sheeting-csv", fitField(rowsToCsv(sheetingRows(building))));
 }
 
 function registerHostedWorker() {

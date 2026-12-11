@@ -7,13 +7,17 @@ declare const Netlify: {
 };
 
 interface EdgeContext {
-  next: () => Promise<Response> | Response;
+  next: (rewritten?: Request) => Promise<Response> | Response;
 }
 
 export default async function passcode(request: Request, context: EdgeContext): Promise<Response> {
   return handleRequest(request, {
-    getPasscode: () => Netlify.env.get("SSBP_PASSCODE"),
-    next: () => context.next(),
+    getUsersRaw: () => Netlify.env.get("SSBP_USERS"),
+    getCookieKey: () => Netlify.env.get("SSBP_COOKIE_KEY"),
+    clientIp: request.headers.get("x-nf-client-connection-ip")
+      || request.headers.get("x-forwarded-for")
+      || "",
+    next: (rewritten) => context.next(rewritten),
   });
 }
 

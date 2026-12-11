@@ -5,6 +5,16 @@ All notable changes to SSBuildPro are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.4.0 - 2026-12-11
+
+### Added
+
+- Hosted sign-in uses location codes from `SSBP_USERS` instead of one shared passcode. The header shows the signed-in location, and Send to Skylar posts that shop's building through the Netlify Form `send-to-skylar`.
+
+### Removed
+
+- `SSBP_PASSCODE`.
+
 ## 0.3.2 - 2026-12-11
 
 ### Fixed

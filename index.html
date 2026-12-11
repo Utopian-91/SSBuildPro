@@ -22,7 +22,11 @@
   <header class="brand-bar">
     <div>
       <div class="brand-logo">SSBuildPro</div>
-      <div class="brand-sub">Frame, sheeting, cut lists, and drawings · 0.3.2</div>
+      <div class="brand-sub">Frame, sheeting, cut lists, and drawings · 0.4.0</div>
+      <p id="session-line" class="session-line" hidden>
+        <span id="session-label"></span>
+        <button type="button" id="sign-out">Sign out</button>
+      </p>
     </div>
     <div class="mode-switch" role="tablist">
       <button class="cam-btn active" type="button" id="mode-3d">3D Model</button>
@@ -87,8 +91,13 @@
         <span class="sheet-metrics" id="sheet-takeoff">Live takeoff</span>
       </button>
       <button class="cta-btn sheet-cutlist" type="button" id="open-cutlist-mobile">Cut list</button>
+      <button class="btn-secondary sheet-send" type="button" id="send-skylar-mobile">Send</button>
     </div>
     <div class="sidebar-scroll" id="settings-panel">
+      <div class="section-title">Share</div>
+      <button class="btn-secondary send-desktop" type="button" id="send-skylar">Send to Skylar</button>
+      <p id="send-offline" class="readout" hidden>Send is available on the web version.</p>
+
       <div class="section-title">Building</div>
 
       <div class="control-row">
@@ -168,6 +177,48 @@
         <button class="close-btn" type="button" id="close-cutlist" aria-label="Close">×</button>
       </div>
       <div class="modal-body" id="cutlist-body"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="send-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="send-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="send-title">Send to Skylar</h2>
+          <p>The signed-in location is added on the server.</p>
+        </div>
+        <button class="close-btn" type="button" id="close-send" aria-label="Close">×</button>
+      </div>
+      <form id="send-skylar-form" class="send-form" name="send-to-skylar" method="POST" action="/" data-netlify="true" data-netlify-honeypot="bot-field">
+        <input type="hidden" name="form-name" value="send-to-skylar" />
+        <p class="honeypot"><label>Leave this empty<input name="bot-field" tabindex="-1" autocomplete="off" /></label></p>
+        <input type="hidden" name="location-code" value="" />
+        <input type="hidden" name="location-name" value="" />
+        <input type="hidden" name="app-version" value="" />
+        <input type="hidden" name="submitted-at" value="" />
+        <input type="hidden" name="width" value="" />
+        <input type="hidden" name="length" value="" />
+        <input type="hidden" name="eave" value="" />
+        <input type="hidden" name="overhang" value="" />
+        <input type="hidden" name="pitch" value="" />
+        <input type="hidden" name="gauge" value="" />
+        <input type="hidden" name="profile" value="" />
+        <input type="hidden" name="roof-color" value="" />
+        <input type="hidden" name="wall-color" value="" />
+        <input type="hidden" name="trim-color" value="" />
+        <input type="hidden" name="doors" value="" />
+        <input type="hidden" name="summary" value="" />
+        <input type="hidden" name="structure-csv" value="" />
+        <input type="hidden" name="sheeting-csv" value="" />
+        <label for="contact-name">Your name</label>
+        <input id="contact-name" name="contact-name" type="text" required />
+        <label for="contact">Phone or email</label>
+        <input id="contact" name="contact" type="text" required />
+        <label for="job-notes">Job name or notes</label>
+        <textarea id="job-notes" name="job-notes" rows="3"></textarea>
+        <button class="cta-btn" type="submit">Send</button>
+        <p id="send-status" class="readout" role="status"></p>
+      </form>
     </div>
   </div>
 
